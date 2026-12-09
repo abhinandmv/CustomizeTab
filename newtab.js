@@ -1,0 +1,578 @@
+import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch } from './lib.js';
+import { load, save, getPhoto, putPhoto, deletePhoto, dataUrlToBlob } from './store.js';
+import { cutout } from './cutout.js';
+
+const $ = (s) => document.querySelector(s);
+
+// Built-in scenes, each with a day and a night look: sky, three land colours (far → near)
+// and clock colour. Day also sets the sun (colour, glow, haze) and where it sits.
+const SCENES = {
+  hills: { label: 'Hills',
+    day: { sky: 'linear-gradient(#5b6fb0 0%, #a98bb8 42%, #f0b48c 76%, #ffd9a6 100%)', hills: ['#a07ca8', '#6e5084', '#3b2a55'], ink: '#fff',
+      sun: ['#fff3d6', 'rgba(255,210,150,.6)', 'rgba(255,190,130,.28)'], sunX: '74%' },
+    night: { sky: 'linear-gradient(#04050f 0%, #171339 55%, #34275a 100%)', hills: ['#2c2346', '#1d1733', '#100c1e'], ink: '#ece8ff' } },
+  meadow: { label: 'Meadow',
+    day: { sky: 'linear-gradient(#3d8bd6 0%, #86c2ee 55%, #d8eff0 100%)', hills: ['#86b86f', '#55904c', '#2f5e36'], ink: '#13304a', light: true,
+      sun: ['#fffbe8', 'rgba(255,250,215,.7)', 'rgba(255,255,230,.3)'], sunX: '28%' },
+    night: { sky: 'linear-gradient(#030b1a 0%, #0e2340 60%, #1d3b52 100%)', hills: ['#1e3b33', '#142b25', '#0a1814'], ink: '#e6f0ff' } },
+  mist: { label: 'Mist',
+    day: { sky: 'linear-gradient(#c8d0d5 0%, #e7e9e4 68%, #f4f1ea 100%)', hills: ['#b3bcbd', '#8a9697', '#56625f'], ink: '#2a3134', light: true,
+      sun: ['#fffdf4', 'rgba(255,255,245,.55)', 'rgba(255,255,240,.25)'], sunX: '68%' },
+    night: { sky: 'linear-gradient(#161c24 0%, #27313b 60%, #3a4550 100%)', hills: ['#36414a', '#28323a', '#192026'], ink: '#dfe6ea' } },
+  desert: { label: 'Desert',
+    day: { sky: 'linear-gradient(#5c9bd6 0%, #b5d4ea 55%, #f5e2c2 100%)', hills: ['#e9bd80', '#d39a5a', '#a8693a'], ink: '#3a2414', light: true,
+      sun: ['#ffffff', 'rgba(255,250,230,.75)', 'rgba(255,240,200,.35)'], sunX: '72%' },
+    night: { sky: 'linear-gradient(#070a22 0%, #1a1d4a 60%, #3a2f5c 100%)', hills: ['#4a3552', '#33253d', '#1e1626'], ink: '#f1e9ff' } },
+  ocean: { label: 'Ocean', waves: true,
+    day: { sky: 'linear-gradient(#2f7fd1 0%, #8cc4ef 60%, #e6f3fb 100%)', hills: ['#4aa3d8', '#2a7cb8', '#155a8a'], ink: '#0f2f4a', light: true,
+      sun: ['#fffbea', 'rgba(255,250,220,.7)', 'rgba(255,255,235,.3)'], sunX: '30%' },
+    night: { sky: 'linear-gradient(#02060f 0%, #0b1a33 60%, #16304f 100%)', hills: ['#14365a', '#0d2742', '#06172b'], ink: '#e3eeff' } },
+};
+const LEGACY = { sunset: 'hills', dawn: 'hills', night: 'hills', forest: 'meadow', fog: 'mist' }; // older saved names
+const hillPaths = [...document.querySelectorAll('.hill path')]; // far, mid, near
+const HILLS = hillPaths.map((p) => p.getAttribute('d'));
+const WAVES = [
+  'M0 560C120 548 240 548 360 560S600 572 720 560 960 548 1080 560 1320 572 1440 560V900H0Z',
+  'M0 630C100 610 200 610 300 630S500 650 600 630 800 610 900 630 1100 650 1200 630 1400 610 1440 618V900H0Z',
+  'M0 735C90 712 180 712 270 735S450 758 540 735 720 712 810 735 990 758 1080 735 1260 712 1350 735 1440 760 1440 750V900H0Z',
+];
+
+// Stars: a fixed (seeded) pattern, so they sit in the same places on every tab.
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+$('#stars').innerHTML = Array.from({ length: 140 }, () =>
+  `<circle cx="${(rnd() * 1440).toFixed(0)}" cy="${(rnd() * 560).toFixed(0)}" r="${(0.6 + rnd() * 1.4).toFixed(1)}" opacity="${(0.35 + rnd() * 0.65).toFixed(2)}"/>`).join('');
+
+const DEFAULTS = {
+  scene: 'hills', dim: 0, blur: 0,
+  clock24: false, showSeconds: false, showDate: true,
+  clockSize: 26, clockWeight: 200, clockY: 50, clockColor: '', clockFront: false,
+  showSearch: true, engine: 'google', showDock: true, appSize: 52,
+};
+const svg = (body) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const MODE_ICONS = {
+  chill: svg('<path d="M4 9h12v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 4v2M12 4v2"/>'),
+  work: svg('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>'),
+  other: svg('<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>'),
+};
+const DN_ICONS = {
+  night: svg('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'),
+  day: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+};
+const DEFAULT_APPS = [
+  { name: 'Gmail', url: 'https://mail.google.com/' },
+  { name: 'YouTube', url: 'https://www.youtube.com/' },
+  { name: 'GitHub', url: 'https://github.com/' },
+  { name: 'Calendar', url: 'https://calendar.google.com/' },
+];
+
+// Modes (Chill, Work, …): each has its own look, apps and photo. The search engine is shared.
+let modes = await load('modes', null);
+if (!modes) { // first run, or data saved before modes existed
+  modes = migrate(await load('settings', {}), await load('apps', DEFAULT_APPS));
+  const oldPhoto = await load('photo', null);
+  for (const m of modes) await save('photo:' + m.id, oldPhoto);
+  await save('modes', modes);
+  await save('photo', null);
+}
+
+// Photos used to be data URLs in chrome.storage ('photo:<mode id>'); move them to IndexedDB once.
+for (const m of modes) {
+  const old = await load('photo:' + m.id, null);
+  if (!old?.data) continue;
+  try {
+    await putPhoto(m.id, { bg: dataUrlToBlob(old.data), mask: null, edits: null, light: !!old.light });
+    await save('photo:' + m.id, null);
+  } catch { /* keep the old copy; try again next time */ }
+}
+
+// The photo in memory = its stored record plus object URLs for showing it.
+let photoUrls = [];
+async function loadPhoto(id) {
+  for (const u of photoUrls) URL.revokeObjectURL(u);
+  photoUrls = [];
+  const p = await getPhoto(id).catch(() => null);
+  if (!p) return null;
+  const url = (b) => { const u = URL.createObjectURL(b); photoUrls.push(u); return u; };
+  return { ...p, bgUrl: url(p.bg), maskUrl: p.mask ? url(p.mask) : null };
+}
+const stored = ({ bgUrl, maskUrl, ...p }) => p;
+
+let mode, s, apps, photo; // the active mode, its settings, its apps, its photo (see loadPhoto)
+async function useMode(id) {
+  mode = modes.find((m) => m.id === id) || modes[0];
+  s = mode.settings = { ...DEFAULTS, ...mode.settings };
+  if (s.scene !== 'photo' && !SCENES[s.scene]) s.scene = LEGACY[s.scene] || DEFAULTS.scene;
+  apps = mode.apps;
+  photo = await loadPhoto(mode.id);
+  await save('activeMode', mode.id);
+}
+await useMode(await load('activeMode', ''));
+
+// Day or night: one switch for all modes ({ night, auto, until }, see nightNow in lib.js).
+let dn = { night: false, auto: false, until: 0, ...(await load('dayNight', {})) };
+let shownNight = false;
+
+const saveSettings = () => save('modes', modes);
+const saveApps = saveSettings;
+
+/* ---------- render ---------- */
+function render() {
+  const scene = s.scene === 'photo' && photo ? null : SCENES[s.scene] || SCENES.hills;
+  shownNight = nightNow(dn, new Date());
+  const look = scene && scene[shownNight ? 'night' : 'day'];
+  const body = document.body, css = body.style;
+  // Day sky underneath, night sky on top: switching just fades the night layer in or out.
+  $('#sky').style.background = scene ? scene.day.sky : `center / cover no-repeat url("${photo.bgUrl}")`;
+  // 3D photo: the same photo again in front of the clock, cut to the mask (land only).
+  const fg = $('#photoFg'), has3d = !scene && !!photo.maskUrl;
+  body.classList.toggle('has-fg', has3d);
+  if (has3d) {
+    const tint = cut?.tint ? 'linear-gradient(rgba(255,70,110,.55), rgba(255,70,110,.55)), ' : '';
+    fg.style.backgroundImage = `${tint}url("${photo.bgUrl}")`;
+    fg.style.maskImage = fg.style.webkitMaskImage = `url("${photo.maskUrl}")`;
+  }
+  if (scene) $('#skyNight').style.background = scene.night.sky;
+  body.classList.toggle('photo', !scene);
+  body.classList.toggle('night', shownNight);
+  body.classList.toggle('clock-front', s.clockFront);
+  body.classList.toggle('light', look ? !!look.light : photo.light);
+  if (scene) {
+    look.hills.forEach((c, i) => css.setProperty(`--h${i + 1}`, c));
+    const [sun, glow, haze] = scene.day.sun;
+    css.setProperty('--sun', sun);
+    css.setProperty('--sun-glow', glow);
+    css.setProperty('--sun-haze', haze);
+    css.setProperty('--sun-x', scene.day.sunX);
+    hillPaths.forEach((p, i) => p.setAttribute('d', (scene.waves ? WAVES : HILLS)[i]));
+  }
+  css.setProperty('--ink', s.clockColor || (look ? look.ink : photo.light ? '#1d1d1f' : '#fff'));
+  css.setProperty('--clock-size', s.clockSize + 'vw');
+  css.setProperty('--clock-weight', s.clockWeight);
+  css.setProperty('--clock-y', s.clockY + '%');
+  css.setProperty('--dim', s.dim);
+  css.setProperty('--blur', s.blur + 'px');
+  css.setProperty('--app', s.appSize + 'px');
+  $('#date').classList.toggle('hidden', !s.showDate);
+  $('#search').classList.toggle('hidden', !s.showSearch);
+  $('#dock').classList.toggle('hidden', !s.showDock);
+  tick();
+  renderDock();
+  renderModes();
+  renderDayNightButton();
+}
+
+function tick() {
+  const d = new Date();
+  if (nightNow(dn, d) !== shownNight) return render(); // 6am/6pm passed with "by the clock" on
+  $('#clock').textContent = formatTime(d, s.clock24, s.showSeconds);
+  $('#date').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+}
+setInterval(tick, 1000);
+
+/** The site's icon from Chrome's own favicon cache (no network); a letter outside the extension. */
+function icon(app) {
+  if (globalThis.chrome?.runtime?.id) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = chrome.runtime.getURL('/_favicon/') + '?size=64&pageUrl=' + encodeURIComponent(app.url);
+    return img;
+  }
+  const span = document.createElement('span');
+  span.className = 'letter';
+  span.textContent = (app.name || '?')[0].toUpperCase();
+  return span;
+}
+
+function renderDock() {
+  const q = $('#q').value.trim().toLowerCase();
+  const hit = matchApp(q, apps);
+  const els = apps.map((app, i) => {
+    const a = document.createElement('a');
+    a.className = 'app' + (q ? (app === hit ? ' match' : ' faded') : '');
+    a.href = app.url;
+    a.dataset.name = app.name;
+    a.setAttribute('aria-label', app.name);
+    a.append(icon(app));
+    a.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (confirm(`Remove ${app.name} from the dock?`)) { apps.splice(i, 1); saveApps(); renderDock(); renderAppList(); }
+    });
+    return a;
+  });
+  const add = document.createElement('button');
+  add.className = 'app add';
+  add.dataset.name = 'Add app';
+  add.setAttribute('aria-label', 'Add app');
+  add.textContent = '+';
+  add.addEventListener('click', openAdd);
+  $('#dock').replaceChildren(...els, add);
+  $('#hint').textContent = hit ? `↵ ${hit.name} · ⇧↵ web` : '';
+}
+
+/* ---------- search ---------- */
+const q = $('#q');
+q.addEventListener('input', renderDock);
+$('#search').addEventListener('submit', (e) => e.preventDefault());
+q.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && q.value.trim()) location.href = target(q.value, s.engine, apps, e.shiftKey);
+  if (e.key === 'Escape') { q.value = ''; q.blur(); renderDock(); }
+});
+// Start typing anywhere (or press /) to search.
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('input, select, textarea, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') return cut ? $('#cCancel').click() : closeSettings();
+  if (!s.showSearch || cut || $('#settings').classList.contains('open')) return;
+  if (e.key === '/') { e.preventDefault(); q.focus(); } else if (e.key.length === 1) q.focus();
+});
+
+/* ---------- add an app ---------- */
+const dlg = $('#addDialog');
+function openAdd() {
+  $('#addForm').reset();
+  $('#addError').textContent = '';
+  dlg.showModal();
+}
+$('#addCancel').addEventListener('click', () => dlg.close());
+$('#addFromSettings').addEventListener('click', openAdd);
+$('#addForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = normalizeUrl($('#addUrl').value);
+  if (!url) { $('#addError').textContent = 'That doesn’t look like a web address, e.g. github.com'; return; }
+  apps.push({ url, name: $('#addName').value.trim() || appName(url) });
+  saveApps();
+  renderDock();
+  renderAppList();
+  dlg.close();
+});
+
+/* ---------- settings panel ---------- */
+const panel = $('#settings'), prefs = $('#prefs');
+const openSettings = () => { fillForm(); renderAppList(); panel.classList.add('open'); };
+function closeSettings() { panel.classList.remove('open'); }
+$('#gear').addEventListener('click', () => (panel.classList.contains('open') ? closeSettings() : openSettings()));
+$('#closeSettings').addEventListener('click', closeSettings);
+document.addEventListener('pointerdown', (e) => {
+  if (panel.classList.contains('open') && !e.target.closest('#settings, #topright, #modes, dialog')) closeSettings();
+});
+
+// Scene swatches and engine options, generated from the tables above.
+$('#scenes').replaceChildren(...[...Object.entries(SCENES), ['photo', { label: 'Your photo' }]].map(([key, sc]) => {
+  const label = document.createElement('label');
+  label.className = 'scene';
+  label.innerHTML = `<input type="radio" name="scene" value="${key}"><span></span>`;
+  label.append(sc.label);
+  return label;
+}));
+$('#engine').replaceChildren(...Object.entries(ENGINES).map(([k, [name]]) => new Option(name, k)));
+
+function fillForm() {
+  for (const el of prefs.elements) {
+    if (!(el.name in s)) continue;
+    if (el.type === 'checkbox') el.checked = s[el.name];
+    else if (el.type === 'radio') el.checked = el.value === s[el.name];
+    else el.value = s[el.name];
+  }
+  // Swatches preview the scenes as they look right now (day or night).
+  for (const [key, sc] of Object.entries(SCENES)) {
+    prefs.querySelector(`input[value=${key}] + span`).style.background = sc[shownNight ? 'night' : 'day'].sky;
+  }
+  $('#autoDayNight').checked = dn.auto;
+  const photoSwatch = prefs.querySelector('input[value=photo]').parentElement;
+  photoSwatch.classList.toggle('hidden', !photo);
+  if (photo) photoSwatch.querySelector('span').style.background = `center / cover url("${photo.bgUrl}")`;
+  $('#removePhoto').classList.toggle('hidden', !photo);
+  $('#editCutout').classList.toggle('hidden', !photo);
+  $('#clockColor').value = s.clockColor || '#ffffff';
+}
+
+prefs.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!(el.name in s)) return;
+  s[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+  if (el.name === 'engine') for (const m of modes) m.settings.engine = el.value; // shared by all modes
+  saveSettings();
+  render();
+});
+$('#clockColor').addEventListener('input', (e) => { s.clockColor = e.target.value; saveSettings(); render(); });
+$('#autoColor').addEventListener('click', () => { s.clockColor = ''; saveSettings(); render(); fillForm(); });
+$('#reset').addEventListener('click', () => {
+  if (!confirm(`Reset the look of ${mode.name}? Its apps and photo are kept.`)) return;
+  s = mode.settings = { ...DEFAULTS, engine: s.engine };
+  saveSettings(); render(); fillForm();
+});
+
+/* ---------- your photo ---------- */
+$('#upload').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const bmp = await createImageBitmap(file);
+    // Shrink big photos (a 4K screen needs no more than 2560 px).
+    const scale = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    // Is the top half (where the clock is) light? Then the clock goes dark.
+    const t = document.createElement('canvas');
+    t.width = t.height = 16;
+    t.getContext('2d').drawImage(bmp, 0, 0, bmp.width, bmp.height / 2, 0, 0, 16, 16);
+    const px = t.getContext('2d').getImageData(0, 0, 16, 16).data;
+    let lum = 0;
+    for (let i = 0; i < px.length; i += 4) lum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+    const bg = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88));
+    await putPhoto(mode.id, { bg, mask: null, edits: null, light: lum / 256 / 255 > 0.6 });
+    photo = await loadPhoto(mode.id);
+    s.scene = 'photo';
+    saveSettings(); render(); fillForm();
+    openCutout(); // straight into "make it 3D"
+  } catch (err) {
+    alert('Couldn’t use that picture: ' + err.message);
+  }
+});
+$('#removePhoto').addEventListener('click', async () => {
+  await deletePhoto(mode.id).catch(() => {});
+  photo = await loadPhoto(mode.id); // null, and frees the old image URLs
+  if (s.scene === 'photo') s.scene = DEFAULTS.scene;
+  saveSettings(); render(); fillForm();
+});
+
+/* ---------- 3D photo editor: sky reach, soft edge, brush ---------- */
+// Works on a small copy (MASK_W wide); the mask is stretched over the photo like the photo itself.
+const MASK_W = 768;
+let cut = null; // while editing: { px, w, h, edits (canvas), mask (canvas), tol, soft, tint, before }
+const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+const toBlob = (c) => new Promise((r) => c.toBlob(r, 'image/png'));
+
+async function openCutout() {
+  if (!photo) return;
+  const bmp = await createImageBitmap(photo.bg);
+  const w = MASK_W, h = Math.round((bmp.height * w) / bmp.width);
+  const small = canvas(w, h).getContext('2d', { willReadFrequently: true });
+  small.drawImage(bmp, 0, 0, w, h);
+  const edits = canvas(w, h), eg = edits.getContext('2d', { willReadFrequently: true });
+  eg.fillStyle = '#000';
+  eg.fillRect(0, 0, w, h);
+  if (photo.edits) eg.drawImage(await createImageBitmap(photo.edits), 0, 0, w, h);
+  cut = {
+    px: small.getImageData(0, 0, w, h).data, w, h, edits, mask: canvas(w, h),
+    tol: photo.tol ?? 10, soft: photo.soft ?? 3, tint: false, before: { ...photo },
+  };
+  $('#cTol').value = cut.tol;
+  $('#cSoft').value = cut.soft;
+  $('#cTint').checked = false;
+  setBrush('off');
+  closeSettings();
+  document.body.classList.add('editing');
+  $('#cutout').hidden = false;
+  updateCutout();
+}
+
+let cutRaf = 0;
+function updateCutout() {
+  cancelAnimationFrame(cutRaf);
+  cutRaf = requestAnimationFrame(() => {
+    if (!cut) return;
+    const { w, h } = cut;
+    const edits = cut.edits.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    const a = cutout(cut.px, w, h, cut.tol, cut.soft, edits);
+    const g = cut.mask.getContext('2d'), img = g.createImageData(w, h);
+    for (let i = 0, d = img.data; i < a.length; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255; d[i * 4 + 3] = a[i]; }
+    g.putImageData(img, 0, 0);
+    photo.maskUrl = cut.mask.toDataURL(); // a preview; saved as a Blob on Save
+    render();
+  });
+}
+
+function closeCutout() {
+  cut = null;
+  document.body.classList.remove('editing');
+  $('#cutout').hidden = true;
+  setBrush('off');
+}
+async function finishCutout(flat) {
+  const rec = stored(photo);
+  if (flat) Object.assign(rec, { mask: null, edits: null });
+  else Object.assign(rec, { mask: await toBlob(cut.mask), edits: await toBlob(cut.edits), tol: cut.tol, soft: cut.soft });
+  closeCutout();
+  await putPhoto(mode.id, rec);
+  photo = await loadPhoto(mode.id);
+  render();
+}
+$('#cSave').addEventListener('click', () => finishCutout(false));
+$('#cFlat').addEventListener('click', () => finishCutout(true));
+$('#cCancel').addEventListener('click', () => { photo = cut.before; closeCutout(); render(); });
+$('#cTol').addEventListener('input', (e) => { cut.tol = +e.target.value; updateCutout(); });
+$('#cSoft').addEventListener('input', (e) => { cut.soft = +e.target.value; updateCutout(); });
+$('#cTint').addEventListener('change', (e) => { cut.tint = e.target.checked; render(); });
+$('#cClear').addEventListener('click', () => {
+  const g = cut.edits.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, cut.w, cut.h);
+  updateCutout();
+});
+$('#editCutout').addEventListener('click', openCutout);
+
+// Brush: paint straight on the page. Red = bring forward, green = push back.
+let brush = 'off', painting = false;
+const pad = $('#brushPad');
+function setBrush(b) {
+  brush = b;
+  for (const r of document.querySelectorAll('input[name=brush]')) r.checked = r.value === b;
+  pad.hidden = b === 'off';
+  if (b !== 'off' && cut && !cut.tint) { cut.tint = $('#cTint').checked = true; render(); } // show what you paint
+}
+for (const r of document.querySelectorAll('input[name=brush]')) r.addEventListener('change', () => setBrush(r.value));
+let last = null; // previous brush point, so fast strokes stay continuous
+function dab(e) {
+  // Screen point → mask pixel, using the same "cover, centred" fit as the photo.
+  const r = $('#photoFg').getBoundingClientRect(), k = Math.max(r.width / cut.w, r.height / cut.h);
+  const x = (e.clientX - r.left - (r.width - cut.w * k) / 2) / k;
+  const y = (e.clientY - r.top - (r.height - cut.h * k) / 2) / k;
+  const rad = +$('#cSize').value / 2 / k;
+  const g = cut.edits.getContext('2d'), col = brush === 'add' ? '255,0,0' : '0,255,0';
+  const from = last || { x, y }, steps = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / (rad * 0.4)));
+  for (let i = 1; i <= steps; i++) {
+    const px = from.x + ((x - from.x) * i) / steps, py = from.y + ((y - from.y) * i) / steps;
+    const grad = g.createRadialGradient(px, py, 0, px, py, rad);
+    grad.addColorStop(0, `rgba(${col},1)`);
+    grad.addColorStop(0.6, `rgba(${col},1)`);
+    grad.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = grad;
+    g.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+  }
+  last = { x, y };
+  updateCutout();
+}
+pad.addEventListener('pointerdown', (e) => { painting = true; last = null; pad.setPointerCapture(e.pointerId); dab(e); });
+pad.addEventListener('pointermove', (e) => { if (painting) dab(e); });
+pad.addEventListener('pointerup', () => { painting = false; last = null; });
+
+/* ---------- modes: pills on the page, list in settings ---------- */
+async function switchMode(id) {
+  await useMode(id);
+  render();
+  if (panel.classList.contains('open')) { fillForm(); renderAppList(); }
+}
+
+async function addMode() {
+  const copy = { id: 'm' + Date.now().toString(36), name: 'New mode', settings: { ...s }, apps: apps.map((a) => ({ ...a })) };
+  modes.push(copy);
+  if (photo) await putPhoto(copy.id, stored(photo));
+  await saveSettings();
+  await switchMode(copy.id);
+  openSettings();
+  $('#modelist li:last-child input').select();
+}
+$('#dupMode').addEventListener('click', addMode);
+
+function renderModes() {
+  const pills = modes.map((m) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pill';
+    b.innerHTML = MODE_ICONS[m.id] || MODE_ICONS.other; // fixed SVG; the name goes in as text below
+    b.append(m.name);
+    b.setAttribute('aria-pressed', m === mode);
+    b.addEventListener('click', () => switchMode(m.id));
+    return b;
+  });
+  const add = document.createElement('button');
+  Object.assign(add, { type: 'button', className: 'pill add', textContent: '+', title: 'New mode (copy of this one)' });
+  add.setAttribute('aria-label', 'New mode');
+  add.addEventListener('click', addMode);
+  $('#modes').replaceChildren(...pills, add);
+  $('#editingName').textContent = mode.name;
+  $('#dupMode').textContent = `Duplicate ${mode.name}`;
+
+  $('#modelist').replaceChildren(...modes.map((m) => {
+    const li = document.createElement('li');
+    const name = document.createElement('input');
+    Object.assign(name, { type: 'text', value: m.name, maxLength: 20 });
+    name.setAttribute('aria-label', 'Mode name');
+    name.addEventListener('change', () => { m.name = name.value.trim() || m.name; saveSettings(); renderModes(); });
+    const del = document.createElement('button');
+    Object.assign(del, { type: 'button', className: 'icon-btn', textContent: '✕', title: 'Delete mode', disabled: modes.length === 1 });
+    del.setAttribute('aria-label', `Delete ${m.name}`);
+    del.addEventListener('click', async () => {
+      if (!confirm(`Delete the ${m.name} mode and its apps?`)) return;
+      modes.splice(modes.indexOf(m), 1);
+      await deletePhoto(m.id).catch(() => {});
+      await saveSettings();
+      if (m === mode) await switchMode(modes[0].id); else renderModes();
+    });
+    // The mode being edited is tagged; the others get a Switch button.
+    let side;
+    if (m === mode) {
+      li.className = 'current';
+      li.setAttribute('aria-current', 'true');
+      side = Object.assign(document.createElement('span'), { className: 'tag', textContent: 'Editing' });
+    } else {
+      side = Object.assign(document.createElement('button'), { type: 'button', className: 'btn small', textContent: 'Switch' });
+      side.setAttribute('aria-label', `Switch to ${m.name}`);
+      side.addEventListener('click', () => switchMode(m.id));
+    }
+    li.append(name, side, del);
+    return li;
+  }));
+}
+
+/* ---------- app list in settings: rename, reorder, remove ---------- */
+function renderAppList() {
+  $('#applist').replaceChildren(...apps.map((app, i) => {
+    const li = document.createElement('li');
+    const name = document.createElement('input');
+    name.type = 'text';
+    name.value = app.name;
+    name.setAttribute('aria-label', `Name for ${app.url}`);
+    name.addEventListener('change', () => { app.name = name.value.trim() || appName(app.url); saveApps(); renderDock(); });
+    const btn = (text, label, fn) => {
+      const b = document.createElement('button');
+      Object.assign(b, { type: 'button', className: 'icon-btn', textContent: text, title: label });
+      b.setAttribute('aria-label', `${label} ${app.name}`);
+      b.addEventListener('click', () => { fn(); saveApps(); renderDock(); renderAppList(); });
+      return b;
+    };
+    li.append(icon(app), name,
+      btn('↑', 'Move up', () => i && apps.splice(i - 1, 0, apps.splice(i, 1)[0])),
+      btn('✕', 'Remove', () => apps.splice(i, 1)));
+    return li;
+  }));
+}
+
+/* ---------- day / night: the ☀︎/☾ button and "by the clock" ---------- */
+function renderDayNightButton() {
+  const btn = $('#themeBtn');
+  btn.innerHTML = DN_ICONS[shownNight ? 'night' : 'day'];
+  btn.title = `Switch to ${shownNight ? 'day' : 'night'}`;
+  btn.setAttribute('aria-label', btn.title);
+}
+const afterDayNightChange = () => {
+  save('dayNight', dn);
+  render();
+  if (panel.classList.contains('open')) fillForm();
+};
+$('#themeBtn').addEventListener('click', () => {
+  const now = new Date();
+  dn.night = !nightNow(dn, now);
+  dn.until = dn.auto ? nextSwitch(now) : 0; // with "by the clock" on, this holds until the next 6am/6pm
+  afterDayNightChange();
+});
+$('#autoDayNight').addEventListener('change', (e) => {
+  dn.night = shownNight; // turning it off keeps what's on screen
+  dn.auto = e.target.checked;
+  dn.until = 0;
+  afterDayNightChange();
+});
+
+render();
+// Animate only real switches, not the first paint.
+requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('ready')));
+
+// Opened from the toolbar icon (background.js): show the panel this once.
+const session = globalThis.chrome?.storage?.session;
+if (session && (await session.get('openSettings')).openSettings) {
+  await session.remove('openSettings');
+  openSettings();
+}

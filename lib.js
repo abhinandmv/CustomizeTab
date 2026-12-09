@@ -1,0 +1,77 @@
+// Pure helpers (no DOM), so they can be tested with `node --test`.
+
+export const ENGINES = {
+  google: ['Google', 'https://www.google.com/search?q='],
+  duckduckgo: ['DuckDuckGo', 'https://duckduckgo.com/?q='],
+  bing: ['Bing', 'https://www.bing.com/search?q='],
+  brave: ['Brave', 'https://search.brave.com/search?q='],
+  chatgpt: ['ChatGPT', 'https://chatgpt.com/?q='],
+  claude: ['Claude', 'https://claude.ai/new?q='],
+  perplexity: ['Perplexity', 'https://www.perplexity.ai/search?q='],
+};
+
+export const searchUrl = (engine, q) => (ENGINES[engine] || ENGINES.google)[1] + encodeURIComponent(q);
+
+/** A safe http(s) URL from what the person typed, or null. Never lets javascript:/data: through. */
+export function normalizeUrl(input) {
+  let s = String(input || '').trim();
+  if (!s || /\s/.test(s)) return null;
+  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+  try {
+    const u = new URL(s);
+    return u.hostname.includes('.') || u.hostname === 'localhost' ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "https://mail.google.com/x" → "Mail" */
+export function appName(url) {
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  const word = host.split('.')[0];
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/** The app a query would open (name starts with it), or undefined. */
+export const matchApp = (q, apps) => {
+  const t = q.trim().toLowerCase();
+  return t ? apps.find((a) => a.name.toLowerCase().startsWith(t)) : undefined;
+};
+
+/** Where Enter goes: a matching app, a typed address, or a web search. web=true skips apps. */
+export function target(q, engine, apps, web = false) {
+  const app = !web && matchApp(q, apps);
+  if (app) return app.url;
+  const url = q.includes('.') && normalizeUrl(q);
+  return url || searchUrl(engine, q.trim());
+}
+
+/** Data from before modes existed → Chill (as it was) and Work (a separate copy). */
+export function migrate(settings, apps) {
+  return [
+    { id: 'chill', name: 'Chill', settings: { ...settings }, apps: apps.map((a) => ({ ...a })) },
+    { id: 'work', name: 'Work', settings: { ...settings }, apps: apps.map((a) => ({ ...a })) },
+  ];
+}
+
+/* Day is 6am–6pm. dayNight = { night, auto, until }: with auto on, the clock decides,
+   except a manual switch (until = the next 6am/6pm) wins until then. */
+export const isNightAt = (d) => d.getHours() < 6 || d.getHours() >= 18;
+
+export function nextSwitch(d) {
+  const n = new Date(d);
+  n.setMinutes(0, 0, 0);
+  const h = d.getHours();
+  if (h < 6) n.setHours(6);
+  else if (h < 18) n.setHours(18);
+  else { n.setDate(n.getDate() + 1); n.setHours(6); }
+  return n.getTime();
+}
+
+export const nightNow = (dn, now) => (dn.auto && !(dn.until > now.getTime()) ? isNightAt(now) : dn.night);
+
+export function formatTime(d, h24, seconds) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const h = h24 ? pad(d.getHours()) : String(d.getHours() % 12 || 12);
+  return `${h}:${pad(d.getMinutes())}${seconds ? ':' + pad(d.getSeconds()) : ''}`;
+}

@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizeUrl, appName, target, formatTime, matchApp, migrate, isNightAt, nextSwitch, nightNow } from './lib.js';
+
+test('day/night: 6am–6pm is day, and a manual switch holds until the next 6am/6pm', () => {
+  const at = (h, m = 0) => new Date(2026, 5, 10, h, m);
+  assert.equal(isNightAt(at(5, 59)), true);
+  assert.equal(isNightAt(at(6)), false);
+  assert.equal(isNightAt(at(17, 59)), false);
+  assert.equal(isNightAt(at(18)), true);
+  assert.equal(nextSwitch(at(3)), at(6).getTime());
+  assert.equal(nextSwitch(at(12, 30)), at(18).getTime());
+  assert.equal(nextSwitch(at(22)), new Date(2026, 5, 11, 6).getTime());
+
+  assert.equal(nightNow({ night: true, auto: false }, at(12)), true);          // manual only
+  assert.equal(nightNow({ night: true, auto: true, until: 0 }, at(12)), false); // auto: noon is day
+  const override = { night: true, auto: true, until: nextSwitch(at(12)) };      // switched to night at noon
+  assert.equal(nightNow(override, at(17)), true);   // still night until 6pm
+  assert.equal(nightNow({ ...override, night: false }, at(19)), true); // after 6pm the clock decides again
+});
+
+test('migrate keeps the old setup as Chill and gives Work its own copy', () => {
+  const apps = [{ name: 'Gmail', url: 'https://mail.google.com/' }];
+  const [chill, work] = migrate({ scene: 'night' }, apps);
+  assert.deepEqual([chill.name, work.name], ['Chill', 'Work']);
+  assert.equal(chill.settings.scene, 'night');
+  assert.deepEqual(work.apps, apps);
+  work.apps[0].name = 'Mail';
+  work.settings.scene = 'fog';
+  assert.equal(chill.apps[0].name, 'Gmail');
+  assert.equal(chill.settings.scene, 'night');
+});
+
+test('normalizeUrl accepts sites and rejects unsafe or junk input', () => {
+  assert.equal(normalizeUrl('github.com'), 'https://github.com/');
+  assert.equal(normalizeUrl('http://localhost:3000/x'), 'http://localhost:3000/x');
+  assert.equal(normalizeUrl('javascript:alert(1)'), null);
+  assert.equal(normalizeUrl('data:text/html,hi'), null);
+  assert.equal(normalizeUrl('hello world'), null);
+  assert.equal(normalizeUrl('hello'), null);
+  assert.equal(normalizeUrl(''), null);
+});
+
+test('appName', () => {
+  assert.equal(appName('https://www.youtube.com/'), 'Youtube');
+  assert.equal(appName('https://mail.google.com/mail'), 'Mail');
+});
+
+test('target: app, then address, then search', () => {
+  const apps = [{ name: 'Gmail', url: 'https://mail.google.com/' }];
+  assert.equal(target('gm', 'google', apps), 'https://mail.google.com/');
+  assert.equal(target('gm', 'google', apps, true), 'https://www.google.com/search?q=gm');
+  assert.equal(target('example.com', 'google', apps), 'https://example.com/');
+  assert.equal(target('cats & dogs', 'duckduckgo', apps), 'https://duckduckgo.com/?q=cats%20%26%20dogs');
+  assert.equal(matchApp('  ', apps), undefined);
+});
+
+test('formatTime', () => {
+  const d = new Date(2026, 0, 1, 0, 5, 9);
+  assert.equal(formatTime(d, false, false), '12:05');
+  assert.equal(formatTime(d, true, true), '00:05:09');
+  assert.equal(formatTime(new Date(2026, 0, 1, 15, 30), false, false), '3:30');
+});

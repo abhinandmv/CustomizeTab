@@ -1,0 +1,216 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  background: #1d1733;
+  --ink: #fff; --clock-size: 26vw; --clock-weight: 200; --clock-y: 50%;
+  --dim: 0; --blur: 0px; --h1: #6b4c7a; --h2: #43305c; --h3: #1d1733; --app: 52px;
+  /* Control glass: dark (default) */
+  --fg: #fff; --glass: rgba(18, 18, 30, .32); --glass-strong: rgba(18, 18, 30, .5);
+  --line: rgba(255, 255, 255, .16); --hover: rgba(255, 255, 255, .12);
+  --tile: rgba(255, 255, 255, .12); --tile-hover: rgba(255, 255, 255, .24);
+  --panel: rgba(16, 16, 24, .78); --field: rgba(255, 255, 255, .08); --field-line: rgba(255, 255, 255, .16);
+  --on-bg: #fff; --on-fg: #1d1d1f;
+  color: var(--fg);
+}
+.hidden { display: none !important; }
+
+/* ---------- scene ---------- */
+#sky {
+  position: fixed; inset: calc(var(--blur) * -2);
+  background-position: center; background-size: cover; background-repeat: no-repeat;
+  filter: blur(var(--blur));
+}
+#skyNight { position: fixed; inset: calc(var(--blur) * -2); filter: blur(var(--blur)); opacity: 0; transition: opacity 1.4s ease; }
+body.night #skyNight { opacity: 1; }
+#stars { position: fixed; inset: 0; width: 100%; height: 100%; fill: #fff; opacity: 0; transition: opacity 1.6s ease; pointer-events: none; }
+body.night #stars { opacity: .85; }
+/* Sun and moon sit behind the far hill, so "setting" is just sliding down behind it. */
+.orb {
+  position: fixed; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  transition: top 1.8s cubic-bezier(.45, 0, .25, 1), left 1.8s cubic-bezier(.45, 0, .25, 1), opacity 1.2s;
+}
+#sun {
+  width: 10vmin; height: 10vmin; left: var(--sun-x, 50%); top: 20%;
+  background: var(--sun, #fff4d6); box-shadow: 0 0 6vmin 2vmin var(--sun-glow, rgba(255, 214, 150, .55)), 0 0 22vmin 8vmin var(--sun-haze, rgba(255, 200, 140, .25));
+}
+#moon {
+  width: 7vmin; height: 7vmin; left: 76%; top: 96%;
+  background: radial-gradient(circle at 36% 34%, #fff 0 30%, #e4e8f6 62%, #c9cfe2);
+  box-shadow: 0 0 4vmin 1vmin rgba(214, 222, 255, .35), 0 0 16vmin 6vmin rgba(160, 175, 255, .12);
+}
+body.night #sun { top: 96%; left: calc(var(--sun-x, 50%) - 14%); }
+body.night #moon { top: 20%; }
+body.photo #skyNight, body.photo #stars, body.photo .orb, body.photo #themeBtn { display: none; }
+/* No animation on the first paint (only when switching). */
+body:not(.ready) *, body:not(.ready) *::before { transition: none !important; }
+#dim { position: fixed; inset: 0; background: #000; opacity: var(--dim); pointer-events: none; }
+.hill { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: fill 1.4s ease; }
+.hill.far { fill: var(--h1); }
+.hill.mid { fill: var(--h2); }
+.hill.near { fill: var(--h3); }
+body.photo .hill { display: none; }
+
+#clockwrap {
+  transition: color 1.4s ease;
+  position: fixed; left: 50%; top: var(--clock-y); transform: translate(-50%, -50%);
+  text-align: center; color: var(--ink); pointer-events: none; user-select: none;
+}
+#clock {
+  font-size: var(--clock-size); font-weight: var(--clock-weight);
+  line-height: .85; letter-spacing: -.03em; white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#date { font-size: clamp(14px, 1.5vw, 26px); font-weight: 500; letter-spacing: .03em; opacity: .85; margin-bottom: .5em; }
+/* The clock sits between the hill layers; "in front" lifts it above them (the controls stay on top). */
+body.clock-front #clockwrap { z-index: 1; }
+
+/* ---------- glass controls ---------- */
+.glass { background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(20px) saturate(1.4); }
+.icon-btn {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  color: var(--fg); cursor: pointer; background: none; border: 0; font-size: 16px;
+}
+#topright { position: fixed; top: 18px; right: 18px; display: flex; gap: 10px; }
+#topright .icon-btn { background: var(--glass); border: 1px solid var(--line); transition: transform .3s, background .2s; }
+#topright .icon-btn:hover { background: var(--glass-strong); }
+#gear:hover { transform: rotate(45deg); }
+#modes, #topright, #bottom { z-index: 2; }
+
+#modes { position: fixed; top: 18px; left: 18px; display: flex; gap: 2px; padding: 4px; border-radius: 999px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: 13px; color: var(--fg); background: none; border: 0; cursor: pointer;
+  padding: 7px 14px 7px 11px; border-radius: 999px; transition: background .15s, color .15s;
+}
+.pill svg { width: 14px; height: 14px; flex: none; }
+.pill:hover, .pill:focus-visible { outline: none; background: var(--hover); }
+.pill[aria-pressed=true] { font-weight: 600; background: var(--on-bg); color: var(--on-fg); }
+.pill.add { padding: 7px 11px; }
+/* Light wallpaper with dark glass: make the top controls a bit darker so they stay readable. */
+body.light #modes, body.light #topright .icon-btn { background: rgba(18, 18, 30, .55); }
+
+#bottom {
+  position: fixed; left: 0; right: 0; bottom: 4vh;
+  display: flex; flex-direction: column; align-items: center; gap: 16px;
+}
+/* Search: a short pill when idle, wider while focused or holding text. */
+#search { position: relative; width: min(240px, 86vw); transition: width .3s ease; }
+#search:focus-within, #search:has(#q:not(:placeholder-shown)) { width: min(500px, 90vw); }
+#q {
+  width: 100%; padding: 11px 44px 11px 20px; border-radius: 999px;
+  color: var(--fg); font: inherit; font-size: 15px; outline: none; transition: background .2s, border-color .2s;
+}
+#search:focus-within #q { padding-right: 170px; background: var(--glass-strong); }
+#q::placeholder { color: var(--fg); opacity: .7; }
+.mag { position: absolute; right: 17px; top: 50%; transform: translateY(-50%); opacity: .75; pointer-events: none; }
+#hint { position: absolute; right: 44px; top: 50%; transform: translateY(-50%); font-size: 12px; opacity: .7; pointer-events: none; white-space: nowrap; }
+
+#dock { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 10px; border-radius: 22px; max-width: 94vw; }
+.app {
+  flex: none; position: relative; width: var(--app); height: var(--app); border-radius: calc(var(--app) * .27);
+  display: grid; place-items: center; color: var(--fg); text-decoration: none; cursor: pointer;
+  background: var(--tile); border: 0; font: inherit;
+  transition: transform .15s, background .15s, opacity .15s;
+}
+.app:hover, .app:focus-visible { transform: translateY(-4px); background: var(--tile-hover); outline: none; }
+.app img { width: calc(var(--app) * .58); height: calc(var(--app) * .58); border-radius: calc(var(--app) * .13); }
+.app .letter { font-size: calc(var(--app) * .42); font-weight: 600; }
+.app.add { font-size: calc(var(--app) * .5); font-weight: 300; }
+.app.faded { opacity: .3; }
+.app.match { background: var(--tile-hover); }
+.app::after {
+  content: attr(data-name); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  padding: 4px 9px; border-radius: 8px; font-size: 12px; white-space: nowrap; color: #fff;
+  background: rgba(0, 0, 0, .7); opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.app:hover::after, .app:focus-visible::after { opacity: 1; }
+
+/* ---------- settings panel ---------- */
+#settings {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(360px, 100vw); z-index: 10;
+  padding: 20px 22px 40px; overflow-y: auto; color: var(--fg);
+  background: var(--panel); backdrop-filter: blur(24px) saturate(1.3);
+  border-left: 1px solid var(--field-line);
+  transform: translateX(100%); transition: transform .28s ease; visibility: hidden;
+}
+#settings.open { transform: none; visibility: visible; }
+#settings header { display: flex; justify-content: space-between; align-items: center; }
+#settings h2 { font-size: 18px; font-weight: 600; }
+#settings h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; opacity: .55; margin: 24px 0 8px; }
+#editingName { color: #8f9bff; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; font-size: 14px; }
+.row.end { justify-content: flex-end; }
+input[type=range] { width: 150px; accent-color: #8f9bff; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: #8f9bff; }
+input[type=color] { width: 34px; height: 26px; border: 0; background: none; vertical-align: middle; }
+select, #settings input[type=text], dialog input {
+  font: inherit; font-size: 14px; color: var(--fg); background: var(--field);
+  border: 1px solid var(--field-line); border-radius: 8px; padding: 6px 9px;
+}
+select option { color: #000; }
+.btn {
+  font: inherit; font-size: 13px; color: var(--fg); cursor: pointer; padding: 7px 12px; border-radius: 8px;
+  background: var(--field); border: 1px solid var(--field-line);
+}
+.btn:hover { background: var(--hover); }
+.btn.primary { background: #6f7cff; border-color: #6f7cff; color: #fff; }
+.btn.small { flex: none; padding: 4px 9px; font-size: 12px; }
+.note { font-size: 12px; opacity: .6; margin: -2px 0 4px; }
+.tag { flex: none; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #6f7cff; color: #fff; }
+
+.scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.scene { position: relative; cursor: pointer; font-size: 12px; text-align: center; }
+.scene input { position: absolute; opacity: 0; }
+.scene span {
+  display: block; height: 56px; border-radius: 10px; margin-bottom: 4px;
+  background-size: cover; background-position: center; border: 2px solid transparent;
+}
+.scene input:checked + span { border-color: var(--fg); }
+.scene input:focus-visible + span { outline: 2px solid #8f9bff; outline-offset: 2px; }
+
+.list { list-style: none; padding: 0; margin-bottom: 8px; }
+.list li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.list li.current { background: var(--hover); border-radius: 8px; padding: 4px 6px; margin: 0 -6px; }
+.list img, .list .letter { width: 20px; height: 20px; flex: none; border-radius: 4px; text-align: center; font-size: 13px; }
+.list input { flex: 1; min-width: 0; }
+.list .icon-btn { width: 28px; height: 28px; font-size: 13px; }
+.icon-btn:disabled { opacity: .3; cursor: default; }
+
+/* ---------- add dialog ---------- */
+dialog {
+  margin: auto; width: min(380px, 92vw); padding: 22px; border-radius: 16px; color: var(--fg);
+  background: var(--panel); backdrop-filter: blur(24px); border: 1px solid var(--field-line);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .4); backdrop-filter: blur(4px); }
+dialog h2 { font-size: 17px; margin-bottom: 14px; }
+dialog label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; margin-bottom: 12px; }
+#addError { color: #e5484d; font-size: 13px; min-height: 1em; margin-bottom: 8px; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* ---------- 3D photo: the land, in front of the clock ---------- */
+#photoFg {
+  position: fixed; inset: calc(var(--blur) * -2); display: none; pointer-events: none;
+  background-position: center; background-size: cover; background-repeat: no-repeat;
+  -webkit-mask-position: center; mask-position: center; -webkit-mask-size: cover; mask-size: cover;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  filter: blur(var(--blur)) brightness(calc(1 - var(--dim))); /* matches the dim layer behind it */
+}
+body.photo.has-fg #photoFg { display: block; }
+
+/* ---------- 3D editor ---------- */
+body.editing #bottom, body.editing #modes, body.editing #topright { display: none; }
+#brushPad { position: fixed; inset: 0; z-index: 8; cursor: crosshair; touch-action: none; }
+#brushPad[hidden], #cutout[hidden] { display: none; }
+#cutout {
+  position: fixed; left: 18px; bottom: 18px; z-index: 9; width: min(340px, calc(100vw - 36px));
+  padding: 16px 18px; border-radius: 16px; color: var(--fg); background: var(--panel);
+}
+#cutout h2 { font-size: 16px; font-weight: 600; margin-bottom: 2px; }
+#cutout .row.end { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.seg { justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
+.seg label { position: relative; font-size: 12px; padding: 6px 10px; border-radius: 999px; background: var(--field); border: 1px solid var(--field-line); cursor: pointer; }
+.seg input { position: absolute; opacity: 0; }
+.seg label:has(input:checked) { background: #6f7cff; border-color: #6f7cff; color: #fff; }
+.seg label:has(input:focus-visible) { outline: 2px solid #8f9bff; outline-offset: 2px; }
