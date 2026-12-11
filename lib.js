@@ -103,3 +103,21 @@ export function bookmarkFolders(tree) {
     .flatMap((root) => (root.children || []).filter((n) => n.children).map((n) => ({ where: root.title, group: folderToGroup(n) })))
     .filter((f) => f.group.links.length);
 }
+
+/** The bookmark folder whose first web link is `url`, as a group, or null. When a whole folder is dragged
+    out of the bookmarks bar, the browser hands the page only that first link, so this finds the folder again. */
+export function folderStartingWith(tree, url) {
+  const want = normalizeUrl(url);
+  let found = null;
+  (function walk(nodes, depth) {
+    for (const n of nodes || []) {
+      if (found || !n.children) continue;
+      if (depth >= 2) { // depth 0 is the invisible root, 1 is "Bookmarks bar", "Other bookmarks"…
+        const group = folderToGroup(n);
+        if (want && group.links[0]?.url === want) { found = group; return; }
+      }
+      walk(n.children, depth + 1);
+    }
+  })(tree, 0);
+  return found;
+}

@@ -98,3 +98,24 @@ test('bookmark folders become groups, keeping only web links', async () => {
   ]);
   assert.deepEqual(bookmarkFolders([]), []);
 });
+
+test('a dropped first link finds its bookmark folder again', async () => {
+  const { folderStartingWith } = await import('./lib.js');
+  const tree = [{ children: [
+    { title: 'Bookmarks bar', children: [
+      { title: 'YouTube', url: 'https://www.youtube.com/' },
+      { title: 'Study', children: [
+        { title: 'Old', children: [{ title: 'MDN', url: 'https://developer.mozilla.org/' }] },
+        { title: 'LeetCode', url: 'https://leetcode.com/' },
+      ] },
+    ] },
+    { title: 'Other bookmarks', children: [] },
+  ] }];
+  // the folder's first link (subfolders count, in order)
+  assert.equal(folderStartingWith(tree, 'https://developer.mozilla.org/').name, 'Study');
+  assert.equal(folderStartingWith(tree, 'https://developer.mozilla.org').links.length, 2); // same link, written differently
+  // a link that is in a folder but not first, or loose in the bar, is just a link
+  assert.equal(folderStartingWith(tree, 'https://leetcode.com/'), null);
+  assert.equal(folderStartingWith(tree, 'https://www.youtube.com/'), null);
+  assert.equal(folderStartingWith(tree, 'not a url'), null);
+});

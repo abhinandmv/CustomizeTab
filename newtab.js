@@ -1,4 +1,4 @@
-import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, bookmarkFolders } from './lib.js';
+import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, bookmarkFolders, folderStartingWith } from './lib.js';
 import { load, save, getPhoto, putPhoto, deletePhoto, dataUrlToBlob } from './store.js';
 import { cutout } from './cutout.js';
 
@@ -625,20 +625,22 @@ function showKind() {
 
 /* ---------- import bookmark folders as groups (optional "bookmarks" permission) ---------- */
 let bmFolders = [];
-async function bookmarkTree() {
-  if (!globalThis.chrome?.permissions) return null; // a plain web page (the local preview)
-  // Asks the person the first time; resolves true at once if they already allowed it.
-  if (!(await chrome.permissions.request({ permissions: ['bookmarks'] }))) return null;
-  return chrome.bookmarks.getTree();
+const hasBookmarks = async () => !!globalThis.chrome?.permissions && chrome.permissions.contains({ permissions: ['bookmarks'] });
+/** Ask for bookmarks access (must run straight from a click). Throws a message fit to show the person. */
+async function allowBookmarks() {
+  if (!globalThis.chrome?.permissions) throw new Error('This works in the installed extension.');
+  if (!chrome.runtime.getManifest().optional_permissions?.includes('bookmarks')) // an old copy of the extension is still loaded
+    throw new Error('Reload CustomizeTab on your extensions page (brave://extensions or chrome://extensions, the ↻ button), then try again.');
+  let granted;
+  try { granted = await chrome.permissions.request({ permissions: ['bookmarks'] }); } // resolves at once if already allowed
+  catch (err) { throw new Error('The browser refused: ' + err.message); }
+  if (!granted) throw new Error('Bookmarks access wasn’t allowed, so nothing was read.');
 }
 $('#bmLoad').addEventListener('click', async () => {
   $('#addError').textContent = '';
-  const tree = await bookmarkTree().catch(() => null);
-  if (!tree) {
-    $('#addError').textContent = globalThis.chrome?.permissions
-      ? 'Bookmarks access wasn’t allowed, so nothing was read.' : 'This works in the installed extension.';
-    return;
-  }
+  let tree;
+  try { await allowBookmarks(); tree = await chrome.bookmarks.getTree(); }
+  catch (err) { $('#addError').textContent = err.message; return; }
   bmFolders = bookmarkFolders(tree);
   $('#bmLoad').hidden = true;
   if (!bmFolders.length) { $('#addError').textContent = 'No bookmark folders with links were found.'; return; }
@@ -779,24 +781,28 @@ dock.addEventListener('dragover', (e) => {
   spot.tile?.classList.add(spot.into ? 'drop-into' : 'drop-' + spot.side);
 });
 dock.addEventListener('dragleave', (e) => { if (!dock.contains(e.relatedTarget)) clearMarks(); });
-dock.addEventListener('drop', (e) => {
+dock.addEventListener('drop', async (e) => {
   if (!drag && !isOutside(e)) return;
   e.preventDefault();
   clearMarks();
   const spot = dockSpot(e);
-  if (!drag) { // a link from outside the page
+  const d = drag;
+  drag = null; // done: the dragged tile is about to be redrawn, so its dragend never reaches us
+  if (!d) { // a link from outside the page
     const link = droppedLink(e);
     if (!link) return;
-    if (spot.into) spot.into.links.push(link);
-    else apps.splice(spot.at, 0, link);
-  } else if (drag.from === 'dock') {
-    if (spot.into) spot.into.links.push(...apps.splice(drag.i, 1));
-    else moveItem(apps, drag.i, spot.at);
+    const add = await linkOrFolder(link);
+    if (!add) return;
+    if (spot.into) spot.into.links.push(...(add.links || [add]));
+    else apps.splice(spot.at, 0, add);
+  } else if (d.from === 'dock') {
+    if (spot.into) spot.into.links.push(...apps.splice(d.i, 1));
+    else moveItem(apps, d.i, spot.at);
   } else { // a link dragged out of a group onto the dock
-    const [item] = drag.group.links.splice(drag.i, 1);
+    const [item] = d.group.links.splice(d.i, 1);
     if (spot.into) spot.into.links.push(item);
     else apps.splice(spot.at, 0, item);
-    if (!drag.group.links.length) apps.splice(apps.indexOf(drag.group), 1);
+    if (!d.group.links.length) apps.splice(apps.indexOf(d.group), 1);
   }
   saveApps(); renderDock(); renderAppList();
 });
@@ -821,19 +827,55 @@ pop.addEventListener('dragover', (e) => {
   li.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
 });
 pop.addEventListener('dragleave', (e) => { if (!pop.contains(e.relatedTarget)) clearMarks(); });
-pop.addEventListener('drop', (e) => {
+pop.addEventListener('drop', async (e) => {
   const li = e.target.closest('li');
   if (!(drag?.from === 'group' && li) && !isOutside(e)) return;
   e.preventDefault();
   clearMarks();
+  const d = drag;
+  drag = null; // done (see the dock's drop handler)
   const group = apps[+popFor.dataset.i], r = li?.getBoundingClientRect();
   const at = li ? [...li.parentNode.children].indexOf(li) + (e.clientY < r.top + r.height / 2 ? 0 : 1) : group.links.length;
-  if (drag) moveItem(group.links, drag.i, at);
+  if (d) moveItem(group.links, d.i, at);
   else {
     const link = droppedLink(e);
     if (!link) return;
-    group.links.splice(at, 0, link);
+    const add = await linkOrFolder(link);
+    if (!add) return;
+    group.links.splice(at, 0, ...(add.links || [add]));
   }
   saveApps(); renderDock();
   $('#dock').children[apps.indexOf(group)].click(); // reopen with the new order
+});
+
+/* ---------- a dropped link that starts a bookmark folder: the whole folder, or just the link? ---------- */
+const folderDlg = $('#folderDialog');
+/** What to add for a link dropped from outside: the link, a folder group, or null if cancelled. */
+async function linkOrFolder(link) {
+  let folder = null;
+  if (await hasBookmarks().catch(() => false)) folder = folderStartingWith(await chrome.bookmarks.getTree(), link.url);
+  else showFolderTip();
+  if (!folder) return link;
+  link = { ...link, name: folder.links[0].name }; // the bookmark's own title
+  const n = folder.links.length;
+  $('#folderTitle').textContent = `Add the whole “${folder.name}” folder?`;
+  $('#folderText').textContent = `${link.name} is the first link in your “${folder.name}” bookmarks folder (${n} link${n === 1 ? '' : 's'}). `
+    + 'When a whole folder is dragged, the browser only passes along its first link.';
+  folderDlg.returnValue = 'cancel';
+  folderDlg.showModal();
+  $('#folderYes').focus();
+  await new Promise((r) => folderDlg.addEventListener('close', r, { once: true }));
+  return { folder, link, cancel: null }[folderDlg.returnValue];
+}
+
+// Without bookmarks access a dragged folder arrives as one link: say so once, with a way to allow it.
+async function showFolderTip() {
+  if (!globalThis.chrome?.permissions || (await load('folderTipSeen', false))) return;
+  $('#folderTip').hidden = false;
+}
+async function hideFolderTip() { $('#folderTip').hidden = true; await save('folderTipSeen', true); }
+$('#folderTipClose').addEventListener('click', hideFolderTip);
+$('#folderTipAllow').addEventListener('click', async () => {
+  try { await allowBookmarks(); hideFolderTip(); }
+  catch (err) { $('#folderTip span').textContent = err.message; }
 });

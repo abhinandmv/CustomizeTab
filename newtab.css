@@ -269,3 +269,10 @@ dialog [data-kind][hidden] { display: none; }
 #bmList label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; font-size: 14px; cursor: pointer; padding: 4px 2px; }
 #bmList small { opacity: .6; }
 .glink span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* "Dragged a folder?" tip above the search bar */
+#folderTip { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 14px; font-size: 13px; max-width: min(560px, 94vw); }
+#folderTip[hidden] { display: none; }
+#folderTip .icon-btn { width: 28px; height: 28px; font-size: 11px; flex: none; }
+#folderTip .btn { flex: none; }
+#folderDialog .note { opacity: .8; font-size: 13px; line-height: 1.5; margin: 0 0 14px; }
