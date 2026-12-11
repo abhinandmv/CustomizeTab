@@ -122,6 +122,7 @@
       <div class="row seg kind" role="radiogroup" aria-label="What to add">
         <label><input type="radio" name="kind" value="app" checked> App</label>
         <label><input type="radio" name="kind" value="group"> Group of links</label>
+        <label><input type="radio" name="kind" value="bookmarks"> From bookmarks</label>
       </div>
       <label data-kind="app">Link <input id="addUrl" type="text" placeholder="github.com" required></label>
       <label data-kind="app">Name <input id="addName" type="text" placeholder="Filled in from the link"></label>
@@ -130,6 +131,11 @@
         <span>Links</span>
         <ol id="addLinkRows"></ol>
         <button type="button" id="addLinkRow" class="btn small">+ Add another link</button>
+      </div>
+      <div data-kind="bookmarks" class="bookmarks" hidden>
+        <p class="note">Turn folders from your bookmarks bar into groups. The browser asks once for bookmarks access; CustomizeTab only reads them and never changes them. Each group is a copy: later edits to the folder don't carry over.</p>
+        <button type="button" id="bmLoad" class="btn small">Show my bookmark folders</button>
+        <ul id="bmList" class="list"></ul>
       </div>
       <p id="addError" role="alert"></p>
       <div class="row end">

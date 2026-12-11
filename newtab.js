@@ -1,4 +1,4 @@
-import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem } from './lib.js';
+import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, bookmarkFolders } from './lib.js';
 import { load, save, getPhoto, putPhoto, deletePhoto, dataUrlToBlob } from './store.js';
 import { cutout } from './cutout.js';
 
@@ -247,6 +247,8 @@ const dlg = $('#addDialog');
 function openAdd() {
   $('#addForm').reset();
   $('#addLinkRows').replaceChildren(linkRow(), linkRow());
+  $('#bmList').replaceChildren();
+  $('#bmLoad').hidden = false;
   showKind();
   $('#addError').textContent = '';
   dlg.showModal();
@@ -255,6 +257,13 @@ $('#addCancel').addEventListener('click', () => dlg.close());
 $('#addFromSettings').addEventListener('click', openAdd);
 $('#addForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  if ($('#addForm').kind.value === 'bookmarks') {
+    const picked = [...$('#bmList').querySelectorAll('input:checked')].map((c) => bmFolders[+c.value].group);
+    if (!picked.length) { $('#addError').textContent = bmFolders.length ? 'Tick at least one folder' : 'Show your bookmark folders first'; return; }
+    apps.push(...picked.map((g) => ({ name: g.name, links: g.links.map((l) => ({ ...l })) })));
+    saveApps(); renderDock(); renderAppList(); dlg.close();
+    return;
+  }
   if ($('#addForm').kind.value === 'group') {
     const lines = [...$('#addLinkRows').querySelectorAll('input')].map((i) => i.value.trim()).filter(Boolean);
     const links = lines.map(normalizeUrl);
@@ -607,11 +616,42 @@ if (session && (await session.get('openSettings')).openSettings) {
 
 /* ---------- groups: a dock tile that opens a dropdown of links ---------- */
 function showKind() {
-  const group = $('#addForm').kind.value === 'group';
-  $('#addTitle').textContent = group ? 'Add a group' : 'Add an app';
-  for (const el of $('#addDialog').querySelectorAll('[data-kind]')) el.hidden = el.dataset.kind !== (group ? 'group' : 'app');
-  $('#addUrl').required = !group;
+  const kind = $('#addForm').kind.value;
+  $('#addTitle').textContent = { app: 'Add an app', group: 'Add a group', bookmarks: 'Add groups from bookmarks' }[kind];
+  for (const el of $('#addDialog').querySelectorAll('[data-kind]')) el.hidden = el.dataset.kind !== kind;
+  $('#addUrl').required = kind === 'app';
+  $('#addError').textContent = '';
 }
+
+/* ---------- import bookmark folders as groups (optional "bookmarks" permission) ---------- */
+let bmFolders = [];
+async function bookmarkTree() {
+  if (!globalThis.chrome?.permissions) return null; // a plain web page (the local preview)
+  // Asks the person the first time; resolves true at once if they already allowed it.
+  if (!(await chrome.permissions.request({ permissions: ['bookmarks'] }))) return null;
+  return chrome.bookmarks.getTree();
+}
+$('#bmLoad').addEventListener('click', async () => {
+  $('#addError').textContent = '';
+  const tree = await bookmarkTree().catch(() => null);
+  if (!tree) {
+    $('#addError').textContent = globalThis.chrome?.permissions
+      ? 'Bookmarks access wasn’t allowed, so nothing was read.' : 'This works in the installed extension.';
+    return;
+  }
+  bmFolders = bookmarkFolders(tree);
+  $('#bmLoad').hidden = true;
+  if (!bmFolders.length) { $('#addError').textContent = 'No bookmark folders with links were found.'; return; }
+  $('#bmList').replaceChildren(...bmFolders.map((f, i) => {
+    const li = document.createElement('li');
+    const label = document.createElement('label');
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', value: i });
+    const n = f.group.links.length;
+    label.append(box, ` ${f.group.name}`, Object.assign(document.createElement('small'), { textContent: ` · ${n} link${n === 1 ? '' : 's'} · ${f.where}` }));
+    li.append(label);
+    return li;
+  }));
+});
 for (const r of document.querySelectorAll('#addForm [name=kind]')) r.addEventListener('change', showKind);
 
 const pop = $('#groupPop');

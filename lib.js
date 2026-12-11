@@ -82,3 +82,24 @@ export function moveItem(list, from, slot) {
   list.splice(slot > from ? slot - 1 : slot, 0, item);
   return list;
 }
+
+/** A bookmarks folder → a dock group with every web link inside it, subfolders included. */
+export function folderToGroup(folder) {
+  const links = [];
+  (function walk(node) {
+    for (const child of node.children || []) {
+      if (child.children) { walk(child); continue; }
+      const url = normalizeUrl(child.url); // skips bookmarklets (javascript:) and browser pages
+      if (url) links.push({ url, name: child.title?.trim() || appName(url) });
+    }
+  })(folder);
+  return { name: folder.title?.trim() || 'Bookmarks', links };
+}
+
+/** Folders worth offering from chrome.bookmarks.getTree(): those directly in the bookmarks bar,
+    Other bookmarks, etc., that hold at least one web link. */
+export function bookmarkFolders(tree) {
+  return (tree[0]?.children || [])
+    .flatMap((root) => (root.children || []).filter((n) => n.children).map((n) => ({ where: root.title, group: folderToGroup(n) })))
+    .filter((f) => f.group.links.length);
+}

@@ -12,7 +12,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-4285F4" alt="Manifest V3">
-  <img src="https://img.shields.io/badge/permissions-2-success" alt="2 permissions">
+  <img src="https://img.shields.io/badge/permissions-2%20%2B%201%20optional-success" alt="2 permissions, plus 1 optional">
   <img src="https://img.shields.io/badge/network%20requests-none-success" alt="No network requests">
   <img src="https://img.shields.io/badge/dependencies-none-success" alt="No dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
@@ -51,7 +51,7 @@ You open a new tab dozens of times a day, usually for a second on the way somewh
 - Searches Google, DuckDuckGo, Bing, Brave, ChatGPT, Claude or Perplexity
 - Typing an app's name and pressing Enter opens that app
 - A dock of your own apps with adjustable size; icons come from the browser's own icon cache
-- Link groups: one dock tile that opens a dropdown of saved links, like a bookmarks-bar folder
+- Link groups: one dock tile that opens a dropdown of saved links; make them by hand or copy folders from your bookmarks
 - Drag and drop to reorder the dock, put apps into groups, or drop in a link from the address bar or a page
 
 **Make it yours**
@@ -69,14 +69,15 @@ CustomizeTab is built so you don't have to trust it: it asks for almost nothing,
 |---|---|
 | `storage` | To save your settings, modes and apps in this browser. |
 | `favicon` | To show app icons from the browser's **own** icon cache, without contacting any website. |
+| `bookmarks` *(optional)* | Only if you use **+ → From bookmarks**. The browser asks you first, and CustomizeTab only **reads** your bookmark folders to copy them into groups; it never changes them. Not requested at install. You can take it back any time on the extension's details page. |
 
-**It does not ask for** access to the websites you visit (`host_permissions`), your tabs, history, bookmarks, cookies, downloads or location. It injects nothing into other pages (no content scripts) and loads no remote code.
+**It does not ask for** access to the websites you visit (`host_permissions`), your tabs, history, cookies, downloads or location, and it only asks about bookmarks if you choose to import them. It injects nothing into other pages (no content scripts) and loads no remote code.
 
 ### What it stores, and where
 
 | What | Where | Leaves your browser? |
 |---|---|---|
-| Modes: names, look settings, apps | `chrome.storage.local` (`modes`, `activeMode`) | No |
+| Modes: names, look settings, apps and link groups (including any copied from bookmarks) | `chrome.storage.local` (`modes`, `activeMode`) | No |
 | Day/night setting | `chrome.storage.local` (`dayNight`) | No |
 | Your photos and their 3D cut-outs | IndexedDB, database `customizetab` | No |
 | A one-time "open settings" note when you click the toolbar icon | `chrome.storage.session` (memory only, cleared when the browser closes) | No |
@@ -142,6 +143,7 @@ Firefox and Safari aren't supported.
 | Open a link in a group | Click the group, then the link |
 | Reorder or group apps | Drag a tile along the dock, or onto the middle of a group |
 | Add a link from anywhere | Drag it from the address bar, a bookmark or a page onto a group or the dock |
+| Turn bookmark folders into groups | **+** → **From bookmarks**, tick the folders (dragging a whole folder from the bookmarks bar can't work: browsers don't share folder contents with pages) |
 | Rename or reorder apps | Settings → Apps |
 
 ### Making a photo 3D
@@ -187,7 +189,7 @@ CustomizeTab is small, has no build step and no dependencies, so it's a good fit
 
 ```
 CustomizeTab/
-├── manifest.json        Extension manifest (Manifest V3): new tab override, 2 permissions
+├── manifest.json        Extension manifest (Manifest V3): new tab override, 2 permissions + 1 optional
 ├── background.js        Toolbar icon → opens a new tab with settings open
 ├── newtab.html          The page: scene layers, clock, search, dock, settings, 3D editor
 ├── newtab.css           All styles

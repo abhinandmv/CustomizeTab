@@ -259,3 +259,13 @@ dialog [data-kind][hidden] { display: none; }
 #groupPop li.drop-before { box-shadow: 0 -2px 0 #8f9bff; }
 #groupPop li.drop-after { box-shadow: 0 2px 0 #8f9bff; }
 #groupPop.drop-into { box-shadow: 0 0 0 2px #8f9bff; }
+
+/* bookmarks import */
+.bookmarks { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.bookmarks[hidden] { display: none; }
+.bookmarks .note { margin: 0; line-height: 1.45; }
+#bmLoad { align-self: flex-start; }
+#bmList { max-height: 40vh; overflow: auto; }
+#bmList label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; font-size: 14px; cursor: pointer; padding: 4px 2px; }
+#bmList small { opacity: .6; }
+.glink span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

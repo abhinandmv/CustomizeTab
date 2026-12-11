@@ -70,3 +70,31 @@ test('moveItem drops an item into the gap it was dragged to', async () => {
   assert.deepEqual(moveItem(['a', 'b', 'c'], 1, 1), ['a', 'b', 'c']);           // its own gap: no change
   assert.deepEqual(moveItem(['a', 'b', 'c'], 1, 2), ['a', 'b', 'c']);           // the gap just after it: no change
 });
+
+test('bookmark folders become groups, keeping only web links', async () => {
+  const { bookmarkFolders } = await import('./lib.js');
+  const tree = [{ children: [
+    { title: 'Bookmarks bar', children: [
+      { title: 'Loose link', url: 'https://example.com/' },
+      { title: 'Study', children: [
+        { title: 'LeetCode', url: 'https://leetcode.com/problemset/' },
+        { title: '', url: 'https://www.notion.so/' },
+        { title: 'Bookmarklet', url: 'javascript:alert(1)' },
+        { title: 'Settings', url: 'chrome://settings/' },
+        { title: 'Old', children: [{ title: 'MDN', url: 'https://developer.mozilla.org/' }] },
+      ] },
+      { title: 'Only bad links', children: [{ title: 'x', url: 'javascript:void 0' }] },
+      { title: 'Empty', children: [] },
+    ] },
+    { title: 'Other bookmarks', children: [{ title: ' Reading ', children: [{ title: 'Blog', url: 'http://blog.example.org/' }] }] },
+  ] }];
+  assert.deepEqual(bookmarkFolders(tree), [
+    { where: 'Bookmarks bar', group: { name: 'Study', links: [
+      { url: 'https://leetcode.com/problemset/', name: 'LeetCode' },
+      { url: 'https://www.notion.so/', name: 'Notion' },
+      { url: 'https://developer.mozilla.org/', name: 'MDN' },
+    ] } },
+    { where: 'Other bookmarks', group: { name: 'Reading', links: [{ url: 'http://blog.example.org/', name: 'Blog' }] } },
+  ]);
+  assert.deepEqual(bookmarkFolders([]), []);
+});
