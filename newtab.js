@@ -1,4 +1,4 @@
-import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, bookmarkFolders, folderStartingWith, tabGroupsToGroups } from './lib.js';
+import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, putInto, tidyGroups, bookmarkFolders, folderStartingWith, tabGroupsToGroups } from './lib.js';
 import { load, save, getPhoto, putPhoto, deletePhoto, dataUrlToBlob } from './store.js';
 import { cutout } from './cutout.js';
 
@@ -192,7 +192,11 @@ function icon(app) {
   return span;
 }
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const pop = $('#groupPop');
+let popFor = null; // the dock tile whose dropdown is open
 function renderDock() {
+  const before = new Map([...$('#dock').children].map((el) => [el.app, { el, r: el.getBoundingClientRect(), links: el.links }]));
   const q = $('#q').value.trim().toLowerCase();
   const hit = matchApp(q, allLinks());
   const els = apps.map((app, i) => {
@@ -210,10 +214,9 @@ function renderDock() {
     a.append(icon(app));
     a.draggable = true;
     a.dataset.i = i;
-    a.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      if (confirm(`Remove ${app.name}${app.links ? ' and its ' + app.links.length + ' links' : ''} from the dock?`)) { apps.splice(i, 1); saveApps(); renderDock(); renderAppList(); }
-    });
+    a.app = app;
+    a.links = app.links?.slice(); // as drawn: tells the next redraw which group an app came out of
+    a.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(app, a, e); });
     return a;
   });
   const add = document.createElement('button');
@@ -222,9 +225,109 @@ function renderDock() {
   add.setAttribute('aria-label', 'Add app');
   add.textContent = '+';
   add.addEventListener('click', openAdd);
+  add.app = 'add';
   $('#dock').replaceChildren(...els, add);
+  glide(before, [...els, add]);
+  if (popFor && !popFor.isConnected) { // its tile was redrawn: update the dropdown in place, or fade it out
+    const g = popFor.app;
+    if (apps.includes(g)) openGroup(g, tileOf(g), false, true); else closeGroup();
+  }
   $('#hint').textContent = hit ? `↵ ${hit.name} · ⇧↵ web` : '';
 }
+
+/** Tiles slide from where they were to where they are now; new ones pop in, removed ones shrink away. */
+function glide(before, els) {
+  if (calm.matches || !document.body.classList.contains('ready') || !before.size) return;
+  const swap = !els.some((el) => el.app !== 'add' && before.has(el.app)); // a different mode: no slides, just pop in
+  const ease = 'cubic-bezier(.2, .8, .2, 1)', used = new Set();
+  const gone = (app) => !els.some((n) => n.app === app);
+  const from = (el, old, scale = 1) => { // slide (and grow) from where `old` was
+    const r = el.getBoundingClientRect(), dx = old.r.left - r.left, dy = old.r.top - r.top;
+    if (dx || dy || scale !== 1) el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${scale})` }, { transform: 'none' }], { duration: 300, easing: ease });
+  };
+  els.forEach((el, n) => {
+    if (swap) return el.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 280, delay: n * 18, easing: 'cubic-bezier(.3, 1.4, .5, 1)', fill: 'backwards' });
+    const old = before.get(el.app);
+    if (old) return from(el, old);
+    // out of a group (dragged out, taken out, or the group dissolved around it): it comes out of the group's tile
+    const group = [...before].find(([a, o]) => o.links?.includes(el.app));
+    if (group) { if (gone(group[0])) used.add(group[0]); return from(el, group[1], .5); }
+    // a new group made from an app that was here: it grows from that app
+    const seed = el.app.links?.find((l) => before.has(l) && gone(l));
+    if (seed) { used.add(seed); return from(el, before.get(seed), .9); }
+    el.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
+  });
+  if (swap) return;
+  for (const [app, { el, r }] of before) { // gone from the dock: a copy flies into the group it joined, or shrinks away
+    if (!gone(app) || used.has(app)) continue;
+    const into = els.find((n) => n.app.links?.includes(app));
+    const ghost = el.cloneNode(true);
+    ghost.classList.remove('dragging', 'drop-into', 'drop-before', 'drop-after');
+    Object.assign(ghost.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', margin: 0, pointerEvents: 'none', zIndex: 9 });
+    document.body.append(ghost);
+    const t = into?.getBoundingClientRect();
+    const end = t ? `translate(${t.left - r.left + (t.width - r.width) / 2}px, ${t.top - r.top + (t.height - r.height) / 2}px) scale(.3)` : 'scale(.4)';
+    ghost.animate([{ transform: 'none', opacity: 1 }, { transform: end, opacity: 0 }], { duration: t ? 300 : 200, easing: t ? ease : 'ease-in' }).onfinish = () => ghost.remove();
+  }
+}
+const tileOf = (app) => [...$('#dock').children].find((el) => el.app === app);
+
+/* ---------- right-click menu on a tile ---------- */
+const menu = $('#tileMenu');
+function openMenu(app, tile, e, from = null) { // from: the group a link sits in
+  if (!from) closeGroup();
+  const takeOut = () => from ? from.links.splice(from.links.indexOf(app), 1) : apps.splice(apps.indexOf(app), 1);
+  const item = (label, fn, cls = '') => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'mi ' + cls, textContent: label });
+    b.setAttribute('role', 'menuitem');
+    b.addEventListener('click', () => { closeMenu(); fn(); });
+    return b;
+  };
+  const head = Object.assign(document.createElement('div'), { className: 'mh', textContent: app.name });
+  const items = [head];
+  if (app.links) {
+    items.push(item('Rename', () => openGroup(app, tileOf(app), true)),
+      item('Remove group', () => {
+        if (!confirm(`Remove ${app.name} and its ${app.links.length} links from the dock?`)) return;
+        apps.splice(apps.indexOf(app), 1); saveApps(); renderDock(); renderAppList();
+      }, 'danger'));
+  } else {
+    if (from) items.push(item('Take out of group', () => { takeOut(); apps.splice(apps.indexOf(from) + 1, 0, app); groupChanged(from); }));
+    const others = apps.filter((a) => a.links && a !== from);
+    if (others.length) items.push(Object.assign(document.createElement('div'), { className: 'ml', textContent: 'Move to group' }));
+    for (const g of others) {
+      const b = item(g.name, () => { takeOut(); g.links.push(app); groupChanged(from); });
+      b.prepend(Object.assign(document.createElement('i'), { className: 'dot' }));
+      if (g.color) b.dataset.color = g.color;
+      items.push(b);
+    }
+    items.push(item('＋ New group', () => {
+      const g = { name: 'New group', links: [app] };
+      if (from) { takeOut(); apps.splice(apps.indexOf(from) + 1, 0, g); } else apps[apps.indexOf(app)] = g;
+      groupChanged(from);
+      openGroup(g, tileOf(g), true);
+    }), Object.assign(document.createElement('hr')), item('Remove', () => {
+      if (from) return collapse(tile, () => { takeOut(); groupChanged(from); });
+      takeOut(); groupChanged();
+    }, 'danger'));
+  }
+  menu.replaceChildren(...items);
+  menu.hidden = false;
+  const r = tile.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+  const x = e.clientX || r.left + r.width / 2, y = e.clientY || r.top; // the ContextMenu key has no pointer position
+  menu.style.left = Math.min(Math.max(8, x), innerWidth - w - 8) + 'px';
+  menu.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px';
+  menu.querySelector('.mi')?.focus();
+}
+function closeMenu() { if (menu.hidden) return false; menu.hidden = true; return true; }
+document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target)) closeMenu(); }, true);
+addEventListener('resize', closeMenu);
+addEventListener('blur', closeMenu);
+menu.addEventListener('keydown', (e) => { // arrow keys move between menu items
+  const all = [...menu.querySelectorAll('.mi')], i = all.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus(); }
+});
 
 /* ---------- search ---------- */
 const q = $('#q');
@@ -236,6 +339,7 @@ q.addEventListener('keydown', (e) => {
 });
 // Start typing anywhere (or press /) to search.
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && closeMenu()) return;
   if (e.key === 'Escape' && popFor) { const tile = popFor; closeGroup(); return tile.focus(); }
   if (e.target.closest('input, select, textarea, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') return cut ? $('#cCancel').click() : closeSettings();
@@ -687,21 +791,39 @@ $('#tgLoad').addEventListener('click', async () => {
 const addKind = () => $('#addForm').kind.value === 'app' ? 'app' : $('#addForm').fill.value;
 for (const r of document.querySelectorAll('#addForm [name=kind], #addForm [name=fill]')) r.addEventListener('change', showKind);
 
-const pop = $('#groupPop');
-let popFor = null; // the dock tile whose dropdown is open
-function openGroup(group, tile) {
-  if (popFor === tile) return closeGroup();
+/** After a group's links change: save and redraw (the dropdown updates in place). */
+function groupChanged(left) { tidyGroups(apps, left); saveApps(); renderDock(); renderAppList(); } // left: the group a link just left
+/** A row folds away before it is removed. */
+function collapse(li, done) {
+  if (li.dataset.going) return; // already folding away: a second click must not remove another link
+  li.dataset.going = '1';
+  if (calm.matches) return done();
+  li.style.overflow = 'hidden';
+  li.animate([{ height: li.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: 180, easing: 'ease-in' }).onfinish = done;
+}
+function openGroup(group, tile, rename = false, keep = false) { // keep: refresh an open dropdown without re-opening it
+  if (popFor === tile && !rename && !keep) return closeGroup();
+  if (!keep) closeGroup(true);
   popFor = tile;
   const head = document.createElement('div');
   head.className = 'pop-head';
-  head.innerHTML = '<b></b><span></span>';
+  head.innerHTML = '<input class="pop-name" aria-label="Group name" maxlength="40"><span></span>';
   if (group.color) head.dataset.color = group.color;
-  head.querySelector('b').textContent = group.name;
+  const nameBox = head.querySelector('input');
+  nameBox.value = group.name;
+  const setName = () => {
+    group.name = nameBox.value.trim() || 'Group';
+    tile.dataset.name = group.name; tile.setAttribute('aria-label', group.name);
+    saveApps(); renderAppList();
+  };
+  nameBox.addEventListener('change', setName);
+  nameBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); nameBox.blur(); } });
   head.querySelector('span').textContent = `${group.links.length} link${group.links.length === 1 ? '' : 's'}`;
   const list = document.createElement('ul');
   list.append(...group.links.map((link, i) => {
     const li = document.createElement('li');
     li.draggable = true;
+    li.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(link, li, e, group); });
     const a = document.createElement('a');
     a.className = 'glink';
     a.draggable = false;
@@ -709,12 +831,7 @@ function openGroup(group, tile) {
     a.append(icon(link), Object.assign(document.createElement('span'), { textContent: link.name }),
       Object.assign(document.createElement('small'), { textContent: new URL(link.url).hostname.replace(/^www\./, '') }));
     const del = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', textContent: '✕', title: `Remove ${link.name}` });
-    del.addEventListener('click', () => {
-      group.links.splice(i, 1);
-      if (!group.links.length) apps.splice(apps.indexOf(group), 1);
-      saveApps(); closeGroup(); renderDock(); renderAppList();
-      if (group.links.length) $('#dock').children[apps.indexOf(group)].click();
-    });
+    del.addEventListener('click', () => collapse(li, () => { group.links.splice(group.links.indexOf(link), 1); groupChanged(group); }));
     li.append(a, del);
     return li;
   }));
@@ -726,24 +843,27 @@ function openGroup(group, tile) {
     const url = normalizeUrl(add.firstChild.value);
     if (!url) { add.firstChild.select(); add.firstChild.setCustomValidity('Not a web address'); add.firstChild.reportValidity(); return; }
     group.links.push({ url, name: appName(url) });
-    saveApps(); closeGroup(); renderDock(); renderAppList();
-    $('#dock').children[apps.indexOf(group)].click();
+    groupChanged();
+    pop.querySelector('.pop-add input')?.focus();
   });
   add.firstChild.addEventListener('input', () => add.firstChild.setCustomValidity(''));
+  pop.getAnimations().forEach((an) => an.cancel()); // stop a closing fade still running
   pop.replaceChildren(head, list, add);
   pop.hidden = false;
   placeGroup();
   tile.setAttribute('aria-expanded', 'true');
-  list.querySelector('a')?.focus();
+  if (rename) { nameBox.focus(); nameBox.select(); } else if (!keep) list.querySelector('a')?.focus();
 }
-function closeGroup() {
+function closeGroup(now = false) {
   if (!popFor) return false;
   popFor.setAttribute('aria-expanded', 'false');
-  pop.hidden = true;
   popFor = null;
+  if (now || calm.matches) pop.hidden = true;
+  else pop.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(6px) scale(.98)' }], { duration: 130, easing: 'ease-in' })
+    .onfinish = () => { if (!popFor) pop.hidden = true; }; // not run if reopened (the fade is cancelled)
   return true;
 }
-document.addEventListener('pointerdown', (e) => { if (popFor && !pop.contains(e.target) && !popFor.contains(e.target)) closeGroup(); });
+document.addEventListener('pointerdown', (e) => { if (popFor && !pop.contains(e.target) && !popFor.contains(e.target) && !menu.contains(e.target)) closeGroup(); });
 function placeGroup() { // above its tile, kept on screen
   const r = popFor.getBoundingClientRect(), w = pop.offsetWidth;
   pop.style.left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8) + 'px';
@@ -787,22 +907,33 @@ function droppedLink(e) { // the link dragged in from outside, or null if it isn
 }
 const clearMarks = () => document.querySelectorAll('.drop-into, .drop-before, .drop-after, .dragging')
   .forEach((el) => el.classList.remove('drop-into', 'drop-before', 'drop-after', 'dragging'));
+const dragDone = () => { drag = null; clearMarks(); document.body.classList.remove('dragging-on'); };
 
 dock.addEventListener('dragstart', (e) => {
   const tile = e.target.closest('.app[draggable=true]');
   if (!tile) return;
-  closeGroup();
+  closeGroup(true); closeMenu();
   drag = { from: 'dock', i: +tile.dataset.i };
+  document.body.classList.add('dragging-on');
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', apps[drag.i].url || apps[drag.i].name);
   requestAnimationFrame(() => tile.classList.add('dragging'));
 });
 function dockSpot(e) { // where a drop over the dock would land
-  const tile = e.target.closest('.app[draggable=true]');
-  if (!tile) return { at: apps.length };
+  let tile = e.target.closest('.app[draggable=true]');
+  if (!tile) { // in a gap between tiles or at the dock's edge: beside the nearest tile
+    let best = Infinity;
+    for (const t of dock.querySelectorAll('.app[draggable=true]')) {
+      const r = t.getBoundingClientRect(), d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+      if (d < best) { best = d; tile = t; }
+    }
+    if (!tile) return { at: apps.length };
+    const i = +tile.dataset.i, r = tile.getBoundingClientRect();
+    return e.clientX < r.left + r.width / 2 ? { at: i, tile, side: 'before' } : { at: i + 1, tile, side: 'after' };
+  }
   const i = +tile.dataset.i, r = tile.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
   const item = !drag ? {} : drag.from === 'dock' ? apps[drag.i] : drag.group.links[drag.i];
-  if (apps[i].links && !item.links && apps[i] !== drag?.group && x > .25 && x < .75) return { into: apps[i], tile };
+  if (!item.links && apps[i] !== item && apps[i] !== drag?.group && x > .25 && x < .75) return { into: apps[i], tile }; // group, or app → new group
   return x < .5 ? { at: i, tile, side: 'before' } : { at: i + 1, tile, side: 'after' };
 }
 dock.addEventListener('dragover', (e) => {
@@ -819,32 +950,35 @@ dock.addEventListener('drop', async (e) => {
   clearMarks();
   const spot = dockSpot(e);
   const d = drag;
-  drag = null; // done: the dragged tile is about to be redrawn, so its dragend never reaches us
+  dragDone(); // the dragged tile is about to be redrawn, so its dragend never reaches us
+  let made = null; // a group made by dropping onto a plain app
+  const into = (items) => { if (!spot.into.links) made = putInto(apps, spot.into, items); else putInto(apps, spot.into, items); };
   if (!d) { // a link from outside the page
     const link = droppedLink(e);
     if (!link) return;
     const add = await linkOrFolder(link);
     if (!add) return;
-    if (spot.into) spot.into.links.push(...(add.links || [add]));
+    if (spot.into) into(add.links || [add]);
     else apps.splice(spot.at, 0, add);
   } else if (d.from === 'dock') {
-    if (spot.into) spot.into.links.push(...apps.splice(d.i, 1));
+    if (spot.into) into(apps.splice(d.i, 1));
     else moveItem(apps, d.i, spot.at);
   } else { // a link dragged out of a group onto the dock
     const [item] = d.group.links.splice(d.i, 1);
-    if (spot.into) spot.into.links.push(item);
+    if (spot.into) into([item]);
     else apps.splice(spot.at, 0, item);
-    if (!d.group.links.length) apps.splice(apps.indexOf(d.group), 1);
   }
-  saveApps(); renderDock(); renderAppList();
+  groupChanged(d?.from === 'group' ? d.group : undefined);
+  if (made) openGroup(made, tileOf(made), true); // name the new group
 });
-addEventListener('dragend', () => { drag = null; clearMarks(); });
+addEventListener('dragend', dragDone);
 
 pop.addEventListener('dragstart', (e) => {
   const li = e.target.closest('li');
   if (!li) return;
   const group = apps[+popFor.dataset.i];
   drag = { from: 'group', group, i: [...li.parentNode.children].indexOf(li) };
+  document.body.classList.add('dragging-on');
   e.dataTransfer.effectAllowed = 'move';
   e.dataTransfer.setData('text/plain', group.links[drag.i].url);
   requestAnimationFrame(() => li.classList.add('dragging'));
@@ -865,7 +999,7 @@ pop.addEventListener('drop', async (e) => {
   e.preventDefault();
   clearMarks();
   const d = drag;
-  drag = null; // done (see the dock's drop handler)
+  dragDone(); // see the dock's drop handler
   const group = apps[+popFor.dataset.i], r = li?.getBoundingClientRect();
   const at = li ? [...li.parentNode.children].indexOf(li) + (e.clientY < r.top + r.height / 2 ? 0 : 1) : group.links.length;
   if (d) moveItem(group.links, d.i, at);
@@ -876,8 +1010,7 @@ pop.addEventListener('drop', async (e) => {
     if (!add) return;
     group.links.splice(at, 0, ...(add.links || [add]));
   }
-  saveApps(); renderDock();
-  $('#dock').children[apps.indexOf(group)].click(); // reopen with the new order
+  groupChanged();
 });
 
 /* ---------- a dropped link that starts a bookmark folder: the whole folder, or just the link? ---------- */

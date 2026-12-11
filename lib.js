@@ -145,3 +145,22 @@ export function tabGroupsToGroups(groups, tabs) {
 export function shortTitle(title) {
   return String(title || '').split(/\s+[|·–—-]\s+/)[0].trim().slice(0, 40);
 }
+
+/** Put `items` into `target`: a group takes them in; a plain app becomes a new group (in its place) holding
+    itself and them, the way dropping one server on another makes a folder in Discord. Returns the group. */
+export function putInto(list, target, items, name = 'New group') {
+  if (target.links) { target.links.push(...items); return target; }
+  const group = { name, links: [target, ...items] };
+  list[list.indexOf(target)] = group;
+  return group;
+}
+
+/** After links leave `group`: drop it if empty, or turn it back into a plain app if one link is left.
+    Only that group: a one-link group someone just made on purpose stays a group. */
+export function tidyGroups(list, group) {
+  const i = list.indexOf(group);
+  if (i < 0 || !group.links) return list;
+  if (!group.links.length) list.splice(i, 1);
+  else if (group.links.length === 1) list[i] = group.links[0];
+  return list;
+}

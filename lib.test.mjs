@@ -146,3 +146,24 @@ test('shortTitle keeps the first part of a page title', async () => {
   assert.equal(shortTitle(''), '');
   assert.equal(shortTitle(undefined), '');
 });
+
+test('putInto merges two apps into a new group in the target\'s place, or adds to a group', async () => {
+  const { putInto } = await import('./lib.js');
+  const a = { name: 'A', url: 'https://a.com/' }, b = { name: 'B', url: 'https://b.com/' }, c = { name: 'C', url: 'https://c.com/' };
+  const list = [a, b, c];
+  list.splice(2, 1); // c is dragged off the dock first
+  const g = putInto(list, a, [c]);
+  assert.deepEqual(list, [{ name: 'New group', links: [a, c] }, b]);
+  assert.equal(list[0], g);
+  assert.equal(putInto(list, g, [b]), g);
+  assert.deepEqual(g.links, [a, c, b]);
+});
+
+test('tidyGroups removes or unwraps only the group a link left', async () => {
+  const { tidyGroups } = await import('./lib.js');
+  const a = { name: 'A', url: 'https://a.com/' }, b = { name: 'B', url: 'https://b.com/' };
+  const empty = { name: 'E', links: [] }, one = { name: 'One', links: [a] }, made = { name: 'New group', links: [b] };
+  assert.deepEqual(tidyGroups([empty, made], empty), [made]);
+  assert.deepEqual(tidyGroups([one, made], one), [a, made]); // the other one-link group is left alone
+  assert.deepEqual(tidyGroups([made], undefined), [made]);
+});

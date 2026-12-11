@@ -53,6 +53,8 @@ You open a new tab dozens of times a day, usually for a second on the way somewh
 - A dock of your own apps with adjustable size; icons come from the browser's own icon cache
 - Link groups: one dock tile that opens a dropdown of saved links; make them by hand, or copy your open tab groups (with their colours) or bookmark folders
 - Drag and drop to reorder the dock, put apps into groups, or drop in a link from the address bar or a page
+- Folders like Discord's: drop one app on another to make a group; tiles glide into place as you move them
+- Right-click menu: move an app into a group, start a new group, take a link out of a group, rename or remove
 
 **Make it yours**
 - Clock size, weight, colour, height on screen, 12/24-hour time, seconds, date
@@ -139,10 +141,14 @@ Firefox and Safari aren't supported.
 | Add a mode | **+** next to the modes (copies the current one) |
 | Switch day and night | The ☀︎/☾ button next to the settings gear |
 | Add an app | **+** in the dock, then paste a link |
-| Remove an app | Right-click it, or use the list in settings |
+| Remove an app | Right-click it → **Remove**, or use the list in settings |
+| Move an app into a group | Right-click it → **Move to group**, or drag it onto the middle of the group |
 | Make a group of links | **+** in the dock → **Group of links** → **Type links**, one box per link |
 | Open a link in a group | Click the group, then the link |
-| Reorder or group apps | Drag a tile along the dock, or onto the middle of a group |
+| Reorder apps | Drag a tile to the left or right edge of another tile; a bar shows where it lands |
+| Make a group from two apps | Drag one app onto the middle of another, then type a name (or right-click an app → **New group**) |
+| Rename a group | Click its name at the top of its dropdown, or right-click it → **Rename** |
+| Take a link out of a group | Drag it from the dropdown onto the dock, or right-click it → **Take out of group**. A group left with one link turns back into an app. |
 | Add a link from anywhere | Drag it from the address bar, a bookmark or a page onto a group or the dock |
 | Turn bookmark folders into groups | **+** → **Group of links** → **Bookmarks** and tick the folders, or drag a folder from the bookmarks bar onto the dock or a group. The browser passes only a folder's first link, so CustomizeTab asks whether you meant the whole folder (this needs the optional bookmarks access). |
 | Turn tab groups into groups | Click the groups in the browser's bar so they open, then **+** → **Group of links** → **Tab groups** and tick them. Closed saved groups can't be read by extensions. |
