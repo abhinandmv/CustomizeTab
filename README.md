@@ -51,6 +51,8 @@ You open a new tab dozens of times a day, usually for a second on the way somewh
 - Searches Google, DuckDuckGo, Bing, Brave, ChatGPT, Claude or Perplexity
 - Typing an app's name and pressing Enter opens that app
 - A dock of your own apps with adjustable size; icons come from the browser's own icon cache
+- Link groups: one dock tile that opens a dropdown of saved links, like a bookmarks-bar folder
+- Drag and drop to reorder the dock, put apps into groups, or drop in a link from the address bar or a page
 
 **Make it yours**
 - Clock size, weight, colour, height on screen, 12/24-hour time, seconds, date
@@ -136,6 +138,10 @@ Firefox and Safari aren't supported.
 | Switch day and night | The ☀︎/☾ button next to the settings gear |
 | Add an app | **+** in the dock, then paste a link |
 | Remove an app | Right-click it, or use the list in settings |
+| Make a group of links | **+** in the dock → **Group of links**, one box per link |
+| Open a link in a group | Click the group, then the link |
+| Reorder or group apps | Drag a tile along the dock, or onto the middle of a group |
+| Add a link from anywhere | Drag it from the address bar, a bookmark or a page onto a group or the dock |
 | Rename or reorder apps | Settings → Apps |
 
 ### Making a photo 3D

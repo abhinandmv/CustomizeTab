@@ -45,6 +45,7 @@
       <span id="hint"></span>
     </form>
     <nav id="dock" class="glass" aria-label="Your apps"></nav>
+    <div id="groupPop" class="glass" hidden></div>
   </div>
 
   <aside id="settings" aria-label="Customize">
@@ -117,9 +118,19 @@
 
   <dialog id="addDialog">
     <form id="addForm">
-      <h2>Add an app</h2>
-      <label>Link <input id="addUrl" type="text" placeholder="github.com" required></label>
-      <label>Name <input id="addName" type="text" placeholder="Filled in from the link"></label>
+      <h2 id="addTitle">Add an app</h2>
+      <div class="row seg kind" role="radiogroup" aria-label="What to add">
+        <label><input type="radio" name="kind" value="app" checked> App</label>
+        <label><input type="radio" name="kind" value="group"> Group of links</label>
+      </div>
+      <label data-kind="app">Link <input id="addUrl" type="text" placeholder="github.com" required></label>
+      <label data-kind="app">Name <input id="addName" type="text" placeholder="Filled in from the link"></label>
+      <label data-kind="group" hidden>Group name <input id="addGroupName" type="text" placeholder="e.g. Study"></label>
+      <div data-kind="group" class="linkrows" hidden>
+        <span>Links</span>
+        <ol id="addLinkRows"></ol>
+        <button type="button" id="addLinkRow" class="btn small">+ Add another link</button>
+      </div>
       <p id="addError" role="alert"></p>
       <div class="row end">
         <button type="button" id="addCancel" class="btn">Cancel</button>

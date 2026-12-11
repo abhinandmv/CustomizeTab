@@ -75,3 +75,10 @@ export function formatTime(d, h24, seconds) {
   const h = h24 ? pad(d.getHours()) : String(d.getHours() % 12 || 12);
   return `${h}:${pad(d.getMinutes())}${seconds ? ':' + pad(d.getSeconds()) : ''}`;
 }
+
+/** Move list[from] to the gap before list[slot] (slot counts gaps in the list as it is now: 0…length). */
+export function moveItem(list, from, slot) {
+  const [item] = list.splice(from, 1);
+  list.splice(slot > from ? slot - 1 : slot, 0, item);
+  return list;
+}

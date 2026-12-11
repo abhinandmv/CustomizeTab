@@ -1,4 +1,4 @@
-import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch } from './lib.js';
+import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem } from './lib.js';
 import { load, save, getPhoto, putPhoto, deletePhoto, dataUrlToBlob } from './store.js';
 import { cutout } from './cutout.js';
 
@@ -114,6 +114,8 @@ let dn = { night: false, auto: false, until: 0, ...(await load('dayNight', {})) 
 let shownNight = false;
 
 const saveSettings = () => save('modes', modes);
+/** Every link, with groups opened up: search and Enter reach links inside groups too. */
+const allLinks = () => apps.flatMap((a) => a.links || [a]);
 const saveApps = saveSettings;
 
 /* ---------- render ---------- */
@@ -172,6 +174,12 @@ setInterval(tick, 1000);
 
 /** The site's icon from Chrome's own favicon cache (no network); a letter outside the extension. */
 function icon(app) {
+  if (app.links) {
+    const grid = document.createElement('span');
+    grid.className = 'mini';
+    grid.append(...app.links.slice(0, 4).map(icon));
+    return grid;
+  }
   if (globalThis.chrome?.runtime?.id) {
     const img = document.createElement('img');
     img.alt = '';
@@ -186,17 +194,24 @@ function icon(app) {
 
 function renderDock() {
   const q = $('#q').value.trim().toLowerCase();
-  const hit = matchApp(q, apps);
+  const hit = matchApp(q, allLinks());
   const els = apps.map((app, i) => {
-    const a = document.createElement('a');
-    a.className = 'app' + (q ? (app === hit ? ' match' : ' faded') : '');
-    a.href = app.url;
+    const has = app === hit || app.links?.includes(hit);
+    const a = document.createElement(app.links ? 'button' : 'a');
+    a.className = 'app' + (app.links ? ' group' : '') + (q ? (has ? ' match' : ' faded') : '');
+    if (app.links) {
+      a.type = 'button';
+      a.setAttribute('aria-haspopup', 'true');
+      a.addEventListener('click', () => openGroup(app, a));
+    } else a.href = app.url;
     a.dataset.name = app.name;
     a.setAttribute('aria-label', app.name);
     a.append(icon(app));
+    a.draggable = true;
+    a.dataset.i = i;
     a.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (confirm(`Remove ${app.name} from the dock?`)) { apps.splice(i, 1); saveApps(); renderDock(); renderAppList(); }
+      if (confirm(`Remove ${app.name}${app.links ? ' and its ' + app.links.length + ' links' : ''} from the dock?`)) { apps.splice(i, 1); saveApps(); renderDock(); renderAppList(); }
     });
     return a;
   });
@@ -215,11 +230,12 @@ const q = $('#q');
 q.addEventListener('input', renderDock);
 $('#search').addEventListener('submit', (e) => e.preventDefault());
 q.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && q.value.trim()) location.href = target(q.value, s.engine, apps, e.shiftKey);
+  if (e.key === 'Enter' && q.value.trim()) location.href = target(q.value, s.engine, allLinks(), e.shiftKey);
   if (e.key === 'Escape') { q.value = ''; q.blur(); renderDock(); }
 });
 // Start typing anywhere (or press /) to search.
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && popFor) { const tile = popFor; closeGroup(); return tile.focus(); }
   if (e.target.closest('input, select, textarea, dialog') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') return cut ? $('#cCancel').click() : closeSettings();
   if (!s.showSearch || cut || $('#settings').classList.contains('open')) return;
@@ -230,6 +246,8 @@ document.addEventListener('keydown', (e) => {
 const dlg = $('#addDialog');
 function openAdd() {
   $('#addForm').reset();
+  $('#addLinkRows').replaceChildren(linkRow(), linkRow());
+  showKind();
   $('#addError').textContent = '';
   dlg.showModal();
 }
@@ -237,6 +255,16 @@ $('#addCancel').addEventListener('click', () => dlg.close());
 $('#addFromSettings').addEventListener('click', openAdd);
 $('#addForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  if ($('#addForm').kind.value === 'group') {
+    const lines = [...$('#addLinkRows').querySelectorAll('input')].map((i) => i.value.trim()).filter(Boolean);
+    const links = lines.map(normalizeUrl);
+    const bad = lines.find((l, i) => !links[i]);
+    if (bad) { $('#addError').textContent = `“${bad}” doesn’t look like a web address`; return; }
+    if (!links.length) { $('#addError').textContent = 'Add at least one link, one per line'; return; }
+    apps.push({ name: $('#addGroupName').value.trim() || 'Group', links: links.map((url) => ({ url, name: appName(url) })) });
+    saveApps(); renderDock(); renderAppList(); dlg.close();
+    return;
+  }
   const url = normalizeUrl($('#addUrl').value);
   if (!url) { $('#addError').textContent = 'That doesn’t look like a web address, e.g. github.com'; return; }
   apps.push({ url, name: $('#addName').value.trim() || appName(url) });
@@ -525,8 +553,8 @@ function renderAppList() {
     const name = document.createElement('input');
     name.type = 'text';
     name.value = app.name;
-    name.setAttribute('aria-label', `Name for ${app.url}`);
-    name.addEventListener('change', () => { app.name = name.value.trim() || appName(app.url); saveApps(); renderDock(); });
+    name.setAttribute('aria-label', app.links ? `Name for the ${app.name} group` : `Name for ${app.url}`);
+    name.addEventListener('change', () => { app.name = name.value.trim() || (app.links ? 'Group' : appName(app.url)); saveApps(); renderDock(); });
     const btn = (text, label, fn) => {
       const b = document.createElement('button');
       Object.assign(b, { type: 'button', className: 'icon-btn', textContent: text, title: label });
@@ -576,3 +604,196 @@ if (session && (await session.get('openSettings')).openSettings) {
   await session.remove('openSettings');
   openSettings();
 }
+
+/* ---------- groups: a dock tile that opens a dropdown of links ---------- */
+function showKind() {
+  const group = $('#addForm').kind.value === 'group';
+  $('#addTitle').textContent = group ? 'Add a group' : 'Add an app';
+  for (const el of $('#addDialog').querySelectorAll('[data-kind]')) el.hidden = el.dataset.kind !== (group ? 'group' : 'app');
+  $('#addUrl').required = !group;
+}
+for (const r of document.querySelectorAll('#addForm [name=kind]')) r.addEventListener('change', showKind);
+
+const pop = $('#groupPop');
+let popFor = null; // the dock tile whose dropdown is open
+function openGroup(group, tile) {
+  if (popFor === tile) return closeGroup();
+  popFor = tile;
+  const head = document.createElement('div');
+  head.className = 'pop-head';
+  head.innerHTML = '<b></b><span></span>';
+  head.querySelector('b').textContent = group.name;
+  head.querySelector('span').textContent = `${group.links.length} link${group.links.length === 1 ? '' : 's'}`;
+  const list = document.createElement('ul');
+  list.append(...group.links.map((link, i) => {
+    const li = document.createElement('li');
+    li.draggable = true;
+    const a = document.createElement('a');
+    a.className = 'glink';
+    a.draggable = false;
+    a.href = link.url;
+    a.append(icon(link), Object.assign(document.createElement('span'), { textContent: link.name }),
+      Object.assign(document.createElement('small'), { textContent: new URL(link.url).hostname.replace(/^www\./, '') }));
+    const del = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', textContent: '✕', title: `Remove ${link.name}` });
+    del.addEventListener('click', () => {
+      group.links.splice(i, 1);
+      if (!group.links.length) apps.splice(apps.indexOf(group), 1);
+      saveApps(); closeGroup(); renderDock(); renderAppList();
+      if (group.links.length) $('#dock').children[apps.indexOf(group)].click();
+    });
+    li.append(a, del);
+    return li;
+  }));
+  const add = document.createElement('form');
+  add.className = 'pop-add';
+  add.innerHTML = '<input type="text" placeholder="Add a link, e.g. figma.com" aria-label="Add a link to this group"><button class="btn small">Add</button>';
+  add.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const url = normalizeUrl(add.firstChild.value);
+    if (!url) { add.firstChild.select(); add.firstChild.setCustomValidity('Not a web address'); add.firstChild.reportValidity(); return; }
+    group.links.push({ url, name: appName(url) });
+    saveApps(); closeGroup(); renderDock(); renderAppList();
+    $('#dock').children[apps.indexOf(group)].click();
+  });
+  add.firstChild.addEventListener('input', () => add.firstChild.setCustomValidity(''));
+  pop.replaceChildren(head, list, add);
+  pop.hidden = false;
+  placeGroup();
+  tile.setAttribute('aria-expanded', 'true');
+  list.querySelector('a')?.focus();
+}
+function closeGroup() {
+  if (!popFor) return false;
+  popFor.setAttribute('aria-expanded', 'false');
+  pop.hidden = true;
+  popFor = null;
+  return true;
+}
+document.addEventListener('pointerdown', (e) => { if (popFor && !pop.contains(e.target) && !popFor.contains(e.target)) closeGroup(); });
+function placeGroup() { // above its tile, kept on screen
+  const r = popFor.getBoundingClientRect(), w = pop.offsetWidth;
+  pop.style.left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8) + 'px';
+  pop.style.bottom = innerHeight - r.top + 12 + 'px';
+}
+addEventListener('resize', () => popFor && placeGroup());
+
+/* ---------- one box per link in "Add a group" ---------- */
+const PLACEHOLDERS = ['notion.so', 'leetcode.com', 'coursera.org', 'wikipedia.org'];
+function linkRow() {
+  const li = document.createElement('li');
+  const n = $('#addLinkRows').children.length;
+  const input = Object.assign(document.createElement('input'), { type: 'text', placeholder: PLACEHOLDERS[n % 4] });
+  input.setAttribute('aria-label', `Link ${n + 1}`);
+  input.addEventListener('keydown', (e) => { // Enter in the last box adds another box
+    if (e.key === 'Enter' && li === li.parentNode.lastChild && input.value.trim()) { e.preventDefault(); $('#addLinkRow').click(); }
+  });
+  const del = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', textContent: '✕', title: 'Remove this link' });
+  del.addEventListener('click', () => { if (li.parentNode.children.length > 1) li.remove(); else input.value = ''; });
+  li.append(input, del);
+  return li;
+}
+$('#addLinkRow').addEventListener('click', () => {
+  const row = linkRow();
+  $('#addLinkRows').append(row);
+  row.firstChild.focus();
+});
+
+/* ---------- drag and drop ----------
+   Dock: drag a tile left/right to reorder; drop an app on a group to put it inside.
+   Group dropdown: drag a link up/down to reorder; drag it onto the dock to take it out of the group.
+   A link dragged in from outside (address bar, bookmark, a page) can be dropped on the dock, a group or an open dropdown. */
+let drag = null; // { from: 'dock', i } or { from: 'group', group, i }
+const dock = $('#dock');
+const isOutside = (e) => !drag && ['text/uri-list', 'text/plain'].some((t) => e.dataTransfer.types.includes(t));
+function droppedLink(e) { // the link dragged in from outside, or null if it isn't a web address
+  const raw = e.dataTransfer.getData('text/uri-list').split('\n').find((l) => l && !l.startsWith('#'))
+    || e.dataTransfer.getData('text/plain');
+  const url = normalizeUrl((raw || '').trim());
+  return url && { url, name: appName(url) };
+}
+const clearMarks = () => document.querySelectorAll('.drop-into, .drop-before, .drop-after, .dragging')
+  .forEach((el) => el.classList.remove('drop-into', 'drop-before', 'drop-after', 'dragging'));
+
+dock.addEventListener('dragstart', (e) => {
+  const tile = e.target.closest('.app[draggable=true]');
+  if (!tile) return;
+  closeGroup();
+  drag = { from: 'dock', i: +tile.dataset.i };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', apps[drag.i].url || apps[drag.i].name);
+  requestAnimationFrame(() => tile.classList.add('dragging'));
+});
+function dockSpot(e) { // where a drop over the dock would land
+  const tile = e.target.closest('.app[draggable=true]');
+  if (!tile) return { at: apps.length };
+  const i = +tile.dataset.i, r = tile.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+  const item = !drag ? {} : drag.from === 'dock' ? apps[drag.i] : drag.group.links[drag.i];
+  if (apps[i].links && !item.links && apps[i] !== drag?.group && x > .25 && x < .75) return { into: apps[i], tile };
+  return x < .5 ? { at: i, tile, side: 'before' } : { at: i + 1, tile, side: 'after' };
+}
+dock.addEventListener('dragover', (e) => {
+  if (!drag && !isOutside(e)) return;
+  e.preventDefault();
+  clearMarks();
+  const spot = dockSpot(e);
+  spot.tile?.classList.add(spot.into ? 'drop-into' : 'drop-' + spot.side);
+});
+dock.addEventListener('dragleave', (e) => { if (!dock.contains(e.relatedTarget)) clearMarks(); });
+dock.addEventListener('drop', (e) => {
+  if (!drag && !isOutside(e)) return;
+  e.preventDefault();
+  clearMarks();
+  const spot = dockSpot(e);
+  if (!drag) { // a link from outside the page
+    const link = droppedLink(e);
+    if (!link) return;
+    if (spot.into) spot.into.links.push(link);
+    else apps.splice(spot.at, 0, link);
+  } else if (drag.from === 'dock') {
+    if (spot.into) spot.into.links.push(...apps.splice(drag.i, 1));
+    else moveItem(apps, drag.i, spot.at);
+  } else { // a link dragged out of a group onto the dock
+    const [item] = drag.group.links.splice(drag.i, 1);
+    if (spot.into) spot.into.links.push(item);
+    else apps.splice(spot.at, 0, item);
+    if (!drag.group.links.length) apps.splice(apps.indexOf(drag.group), 1);
+  }
+  saveApps(); renderDock(); renderAppList();
+});
+addEventListener('dragend', () => { drag = null; clearMarks(); });
+
+pop.addEventListener('dragstart', (e) => {
+  const li = e.target.closest('li');
+  if (!li) return;
+  const group = apps[+popFor.dataset.i];
+  drag = { from: 'group', group, i: [...li.parentNode.children].indexOf(li) };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', group.links[drag.i].url);
+  requestAnimationFrame(() => li.classList.add('dragging'));
+});
+pop.addEventListener('dragover', (e) => {
+  const li = e.target.closest('li');
+  if (!(drag?.from === 'group' && li) && !isOutside(e)) return;
+  e.preventDefault();
+  clearMarks();
+  if (!li) return pop.classList.add('drop-into');
+  const r = li.getBoundingClientRect();
+  li.classList.add(e.clientY < r.top + r.height / 2 ? 'drop-before' : 'drop-after');
+});
+pop.addEventListener('dragleave', (e) => { if (!pop.contains(e.relatedTarget)) clearMarks(); });
+pop.addEventListener('drop', (e) => {
+  const li = e.target.closest('li');
+  if (!(drag?.from === 'group' && li) && !isOutside(e)) return;
+  e.preventDefault();
+  clearMarks();
+  const group = apps[+popFor.dataset.i], r = li?.getBoundingClientRect();
+  const at = li ? [...li.parentNode.children].indexOf(li) + (e.clientY < r.top + r.height / 2 ? 0 : 1) : group.links.length;
+  if (drag) moveItem(group.links, drag.i, at);
+  else {
+    const link = droppedLink(e);
+    if (!link) return;
+    group.links.splice(at, 0, link);
+  }
+  saveApps(); renderDock();
+  $('#dock').children[apps.indexOf(group)].click(); // reopen with the new order
+});

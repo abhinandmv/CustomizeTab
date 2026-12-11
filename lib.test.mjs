@@ -61,3 +61,12 @@ test('formatTime', () => {
   assert.equal(formatTime(d, true, true), '00:05:09');
   assert.equal(formatTime(new Date(2026, 0, 1, 15, 30), false, false), '3:30');
 });
+
+test('moveItem drops an item into the gap it was dragged to', async () => {
+  const { moveItem } = await import('./lib.js');
+  assert.deepEqual(moveItem(['a', 'b', 'c', 'd'], 0, 3), ['b', 'c', 'a', 'd']); // forward: after c
+  assert.deepEqual(moveItem(['a', 'b', 'c', 'd'], 3, 0), ['d', 'a', 'b', 'c']); // back to the start
+  assert.deepEqual(moveItem(['a', 'b', 'c', 'd'], 1, 4), ['a', 'c', 'd', 'b']); // to the end
+  assert.deepEqual(moveItem(['a', 'b', 'c'], 1, 1), ['a', 'b', 'c']);           // its own gap: no change
+  assert.deepEqual(moveItem(['a', 'b', 'c'], 1, 2), ['a', 'b', 'c']);           // the gap just after it: no change
+});
