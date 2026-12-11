@@ -121,3 +121,27 @@ export function folderStartingWith(tree, url) {
   })(tree, 0);
   return found;
 }
+
+export const GROUP_COLORS = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'];
+
+/** Open browser tab groups (chrome.tabGroups.query) and their tabs (chrome.tabs.query) → dock groups,
+    keeping each group's name and colour. Skips browser pages and repeated links. */
+export function tabGroupsToGroups(groups, tabs) {
+  return groups.map((g) => {
+    const links = [], seen = new Set();
+    for (const tab of tabs) {
+      if (tab.groupId !== g.id) continue;
+      const url = normalizeUrl(tab.url);
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      links.push({ url, name: shortTitle(tab.title) || appName(url) });
+    }
+    const color = GROUP_COLORS.includes(g.color) ? g.color : undefined;
+    return { name: g.title?.trim() || 'Tab group', ...(color && { color }), links };
+  }).filter((g) => g.links.length);
+}
+
+/** A page title cut to its first part: "GitHub · Change is constant…" → "GitHub", "Pricing - Vercel" → "Pricing". */
+export function shortTitle(title) {
+  return String(title || '').split(/\s+[|·–—-]\s+/)[0].trim().slice(0, 40);
+}

@@ -7,7 +7,7 @@
     "newtab": "newtab.html"
   },
   "permissions": ["storage", "favicon"],
-  "optional_permissions": ["bookmarks"],
+  "optional_permissions": ["bookmarks", "tabGroups", "tabs"],
   "background": {
     "service_worker": "background.js"
   },

@@ -140,6 +140,7 @@
         <label><input type="radio" name="kind" value="app" checked> App</label>
         <label><input type="radio" name="kind" value="group"> Group of links</label>
         <label><input type="radio" name="kind" value="bookmarks"> From bookmarks</label>
+        <label><input type="radio" name="kind" value="tabgroups"> From tab groups</label>
       </div>
       <label data-kind="app">Link <input id="addUrl" type="text" placeholder="github.com" required></label>
       <label data-kind="app">Name <input id="addName" type="text" placeholder="Filled in from the link"></label>
@@ -152,7 +153,12 @@
       <div data-kind="bookmarks" class="bookmarks" hidden>
         <p class="note">Turn folders from your bookmarks bar into groups. The browser asks once for bookmarks access; CustomizeTab only reads them and never changes them. Each group is a copy: later edits to the folder don't carry over.</p>
         <button type="button" id="bmLoad" class="btn small">Show my bookmark folders</button>
-        <ul id="bmList" class="list"></ul>
+        <ul id="bmList" class="list picks"></ul>
+      </div>
+      <div data-kind="tabgroups" class="bookmarks" hidden>
+        <p class="note">Turn your open tab groups into groups here. Saved groups that are closed can't be read by extensions: click them in the bar first so they open. The browser asks once for access to tab groups and tab addresses; CustomizeTab reads only the groups you tick, only now. Each group is a copy.</p>
+        <button type="button" id="tgLoad" class="btn small">Show my open tab groups</button>
+        <ul id="tgList" class="list picks"></ul>
       </div>
       <p id="addError" role="alert"></p>
       <div class="row end">

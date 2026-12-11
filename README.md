@@ -12,7 +12,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Manifest-V3-4285F4" alt="Manifest V3">
-  <img src="https://img.shields.io/badge/permissions-2%20%2B%201%20optional-success" alt="2 permissions, plus 1 optional">
+  <img src="https://img.shields.io/badge/permissions-2%20%2B%203%20optional-success" alt="2 permissions, plus 3 optional">
   <img src="https://img.shields.io/badge/network%20requests-none-success" alt="No network requests">
   <img src="https://img.shields.io/badge/dependencies-none-success" alt="No dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
@@ -51,7 +51,7 @@ You open a new tab dozens of times a day, usually for a second on the way somewh
 - Searches Google, DuckDuckGo, Bing, Brave, ChatGPT, Claude or Perplexity
 - Typing an app's name and pressing Enter opens that app
 - A dock of your own apps with adjustable size; icons come from the browser's own icon cache
-- Link groups: one dock tile that opens a dropdown of saved links; make them by hand or copy folders from your bookmarks
+- Link groups: one dock tile that opens a dropdown of saved links; make them by hand, or copy your open tab groups (with their colours) or bookmark folders
 - Drag and drop to reorder the dock, put apps into groups, or drop in a link from the address bar or a page
 
 **Make it yours**
@@ -70,8 +70,9 @@ CustomizeTab is built so you don't have to trust it: it asks for almost nothing,
 | `storage` | To save your settings, modes and apps in this browser. |
 | `favicon` | To show app icons from the browser's **own** icon cache, without contacting any website. |
 | `bookmarks` *(optional)* | Only if you use **+ → From bookmarks** or **Allow whole folders**. The browser asks you first, and CustomizeTab only **reads** your bookmark folders to copy them into groups; it never changes them. Not requested at install. You can take it back any time on the extension's details page. |
+| `tabGroups` and `tabs` *(optional)* | Only if you use **+ → From tab groups**. They let CustomizeTab read your **open** tab groups' names and colours and the addresses of the tabs inside them. The browser words `tabs` as "Read your browsing history" because it could see any open tab's address; CustomizeTab reads only tabs inside tab groups, only when you click, and keeps just the groups you tick. Not requested at install. |
 
-**It does not ask for** access to the websites you visit (`host_permissions`), your tabs, history, cookies, downloads or location, and it only asks about bookmarks if you choose to import them. It injects nothing into other pages (no content scripts) and loads no remote code.
+**It does not ask for** access to the websites you visit (`host_permissions`), history, cookies, downloads or location, and it only asks about bookmarks or tabs if you choose to import from them. It injects nothing into other pages (no content scripts) and loads no remote code.
 
 ### What it stores, and where
 
@@ -144,6 +145,7 @@ Firefox and Safari aren't supported.
 | Reorder or group apps | Drag a tile along the dock, or onto the middle of a group |
 | Add a link from anywhere | Drag it from the address bar, a bookmark or a page onto a group or the dock |
 | Turn bookmark folders into groups | **+** → **From bookmarks** and tick the folders, or drag a folder from the bookmarks bar onto the dock or a group. The browser passes only a folder's first link, so CustomizeTab asks whether you meant the whole folder (this needs the optional bookmarks access). |
+| Turn tab groups into groups | Click the groups in the browser's bar so they open, then **+** → **From tab groups** and tick them. Closed saved groups can't be read by extensions. |
 | Rename or reorder apps | Settings → Apps |
 
 ### Making a photo 3D
@@ -189,7 +191,7 @@ CustomizeTab is small, has no build step and no dependencies, so it's a good fit
 
 ```
 CustomizeTab/
-├── manifest.json        Extension manifest (Manifest V3): new tab override, 2 permissions + 1 optional
+├── manifest.json        Extension manifest (Manifest V3): new tab override, 2 permissions + 3 optional
 ├── background.js        Toolbar icon → opens a new tab with settings open
 ├── newtab.html          The page: scene layers, clock, search, dock, settings, 3D editor
 ├── newtab.css           All styles

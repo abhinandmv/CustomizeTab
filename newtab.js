@@ -1,4 +1,4 @@
-import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, bookmarkFolders, folderStartingWith } from './lib.js';
+import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, bookmarkFolders, folderStartingWith, tabGroupsToGroups } from './lib.js';
 import { load, save, getPhoto, putPhoto, deletePhoto, dataUrlToBlob } from './store.js';
 import { cutout } from './cutout.js';
 
@@ -199,6 +199,7 @@ function renderDock() {
     const has = app === hit || app.links?.includes(hit);
     const a = document.createElement(app.links ? 'button' : 'a');
     a.className = 'app' + (app.links ? ' group' : '') + (q ? (has ? ' match' : ' faded') : '');
+    if (app.color) a.dataset.color = app.color;
     if (app.links) {
       a.type = 'button';
       a.setAttribute('aria-haspopup', 'true');
@@ -247,8 +248,8 @@ const dlg = $('#addDialog');
 function openAdd() {
   $('#addForm').reset();
   $('#addLinkRows').replaceChildren(linkRow(), linkRow());
-  $('#bmList').replaceChildren();
-  $('#bmLoad').hidden = false;
+  $('#bmList').replaceChildren(); $('#tgList').replaceChildren();
+  $('#bmLoad').hidden = $('#tgLoad').hidden = false;
   showKind();
   $('#addError').textContent = '';
   dlg.showModal();
@@ -257,10 +258,15 @@ $('#addCancel').addEventListener('click', () => dlg.close());
 $('#addFromSettings').addEventListener('click', openAdd);
 $('#addForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  if ($('#addForm').kind.value === 'bookmarks') {
-    const picked = [...$('#bmList').querySelectorAll('input:checked')].map((c) => bmFolders[+c.value].group);
-    if (!picked.length) { $('#addError').textContent = bmFolders.length ? 'Tick at least one folder' : 'Show your bookmark folders first'; return; }
-    apps.push(...picked.map((g) => ({ name: g.name, links: g.links.map((l) => ({ ...l })) })));
+  const kind = $('#addForm').kind.value;
+  if (kind in picks) {
+    const list = $(kind === 'bookmarks' ? '#bmList' : '#tgList');
+    const picked = [...list.querySelectorAll('input:checked')].map((c) => picks[kind][+c.value].group);
+    if (!picked.length) {
+      $('#addError').textContent = picks[kind].length ? 'Tick at least one' : `Click “${(kind === 'bookmarks' ? $('#bmLoad') : $('#tgLoad')).textContent}” first`;
+      return;
+    }
+    apps.push(...picked.map((g) => ({ ...g, links: g.links.map((l) => ({ ...l })) })));
     saveApps(); renderDock(); renderAppList(); dlg.close();
     return;
   }
@@ -494,7 +500,7 @@ async function switchMode(id) {
 }
 
 async function addMode() {
-  const copy = { id: 'm' + Date.now().toString(36), name: 'New mode', settings: { ...s }, apps: apps.map((a) => ({ ...a })) };
+  const copy = { id: 'm' + Date.now().toString(36), name: 'New mode', settings: { ...s }, apps: apps.map((a) => ({ ...a, ...(a.links && { links: a.links.map((l) => ({ ...l })) }) })) };
   modes.push(copy);
   if (photo) await putPhoto(copy.id, stored(photo));
   await saveSettings();
@@ -617,42 +623,64 @@ if (session && (await session.get('openSettings')).openSettings) {
 /* ---------- groups: a dock tile that opens a dropdown of links ---------- */
 function showKind() {
   const kind = $('#addForm').kind.value;
-  $('#addTitle').textContent = { app: 'Add an app', group: 'Add a group', bookmarks: 'Add groups from bookmarks' }[kind];
+  $('#addTitle').textContent = { app: 'Add an app', group: 'Add a group', bookmarks: 'Add groups from bookmarks', tabgroups: 'Add groups from tab groups' }[kind];
   for (const el of $('#addDialog').querySelectorAll('[data-kind]')) el.hidden = el.dataset.kind !== kind;
   $('#addUrl').required = kind === 'app';
   $('#addError').textContent = '';
 }
 
 /* ---------- import bookmark folders as groups (optional "bookmarks" permission) ---------- */
-let bmFolders = [];
+const picks = { bookmarks: [], tabgroups: [] }; // what "Show my …" found, by dialog kind
 const hasBookmarks = async () => !!globalThis.chrome?.permissions && chrome.permissions.contains({ permissions: ['bookmarks'] });
-/** Ask for bookmarks access (must run straight from a click). Throws a message fit to show the person. */
-async function allowBookmarks() {
+/** Ask for optional permissions (must run straight from a click). Throws a message fit to show the person. */
+async function allow(permissions, what) {
   if (!globalThis.chrome?.permissions) throw new Error('This works in the installed extension.');
-  if (!chrome.runtime.getManifest().optional_permissions?.includes('bookmarks')) // an old copy of the extension is still loaded
+  const declared = chrome.runtime.getManifest().optional_permissions || [];
+  if (!permissions.every((x) => declared.includes(x))) // an old copy of the extension is still loaded
     throw new Error('Reload CustomizeTab on your extensions page (brave://extensions or chrome://extensions, the ↻ button), then try again.');
   let granted;
-  try { granted = await chrome.permissions.request({ permissions: ['bookmarks'] }); } // resolves at once if already allowed
+  try { granted = await chrome.permissions.request({ permissions }); } // resolves at once if already allowed
   catch (err) { throw new Error('The browser refused: ' + err.message); }
-  if (!granted) throw new Error('Bookmarks access wasn’t allowed, so nothing was read.');
+  if (!granted) throw new Error(`Access to ${what} wasn’t allowed, so nothing was read.`);
+}
+const allowBookmarks = () => allow(['bookmarks'], 'bookmarks');
+
+/** Fill a "tick the ones you want" list from [{ group, sub }]. */
+function showPicks(kind, items, empty) {
+  picks[kind] = items;
+  const list = $(kind === 'bookmarks' ? '#bmList' : '#tgList');
+  $(kind === 'bookmarks' ? '#bmLoad' : '#tgLoad').hidden = true;
+  if (!items.length) { $('#addError').textContent = empty; return; }
+  list.replaceChildren(...items.map((f, i) => {
+    const li = document.createElement('li');
+    const label = document.createElement('label');
+    const box = Object.assign(document.createElement('input'), { type: 'checkbox', value: i });
+    const dot = Object.assign(document.createElement('span'), { className: 'dot' });
+    if (f.group.color) dot.dataset.color = f.group.color;
+    const n = f.group.links.length;
+    label.append(box, dot, f.group.name, Object.assign(document.createElement('small'), { textContent: ` · ${n} link${n === 1 ? '' : 's'}${f.sub ? ' · ' + f.sub : ''}` }));
+    li.append(label);
+    return li;
+  }));
 }
 $('#bmLoad').addEventListener('click', async () => {
   $('#addError').textContent = '';
   let tree;
   try { await allowBookmarks(); tree = await chrome.bookmarks.getTree(); }
   catch (err) { $('#addError').textContent = err.message; return; }
-  bmFolders = bookmarkFolders(tree);
-  $('#bmLoad').hidden = true;
-  if (!bmFolders.length) { $('#addError').textContent = 'No bookmark folders with links were found.'; return; }
-  $('#bmList').replaceChildren(...bmFolders.map((f, i) => {
-    const li = document.createElement('li');
-    const label = document.createElement('label');
-    const box = Object.assign(document.createElement('input'), { type: 'checkbox', value: i });
-    const n = f.group.links.length;
-    label.append(box, ` ${f.group.name}`, Object.assign(document.createElement('small'), { textContent: ` · ${n} link${n === 1 ? '' : 's'} · ${f.where}` }));
-    li.append(label);
-    return li;
-  }));
+  showPicks('bookmarks', bookmarkFolders(tree).map((f) => ({ group: f.group, sub: f.where })),
+    'No bookmark folders with links were found.');
+});
+$('#tgLoad').addEventListener('click', async () => {
+  $('#addError').textContent = '';
+  let groups, tabs;
+  try {
+    await allow(['tabGroups', 'tabs'], 'tab groups');
+    groups = await chrome.tabGroups.query({});
+    tabs = (await Promise.all(groups.map((g) => chrome.tabs.query({ groupId: g.id })))).flat(); // only tabs inside groups
+  } catch (err) { $('#addError').textContent = err.message; return; }
+  showPicks('tabgroups', tabGroupsToGroups(groups, tabs).map((group) => ({ group })),
+    'No open tab groups with web pages were found. Click a group in the bar so it opens, then try again.');
 });
 for (const r of document.querySelectorAll('#addForm [name=kind]')) r.addEventListener('change', showKind);
 
@@ -664,6 +692,7 @@ function openGroup(group, tile) {
   const head = document.createElement('div');
   head.className = 'pop-head';
   head.innerHTML = '<b></b><span></span>';
+  if (group.color) head.dataset.color = group.color;
   head.querySelector('b').textContent = group.name;
   head.querySelector('span').textContent = `${group.links.length} link${group.links.length === 1 ? '' : 's'}`;
   const list = document.createElement('ul');

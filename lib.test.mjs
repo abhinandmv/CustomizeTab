@@ -119,3 +119,30 @@ test('a dropped first link finds its bookmark folder again', async () => {
   assert.equal(folderStartingWith(tree, 'https://www.youtube.com/'), null);
   assert.equal(folderStartingWith(tree, 'not a url'), null);
 });
+
+test('open tab groups become coloured dock groups', async () => {
+  const { tabGroupsToGroups } = await import('./lib.js');
+  const groups = [{ id: 7, title: 'Project', color: 'yellow' }, { id: 8, title: '', color: 'nope' }, { id: 9, title: 'Empty', color: 'blue' }];
+  const tabs = [
+    { groupId: 7, url: 'https://github.com/x', title: 'Repo · GitHub' },
+    { groupId: -1, url: 'https://example.com/', title: 'Not in a group' },
+    { groupId: 7, url: 'brave://settings/', title: 'Settings' },
+    { groupId: 7, url: 'https://github.com/x', title: 'Repo again' },
+    { groupId: 8, url: 'https://www.notion.so/', title: '' },
+    { groupId: 9, url: 'chrome://newtab/', title: 'New Tab' },
+  ];
+  assert.deepEqual(tabGroupsToGroups(groups, tabs), [
+    { name: 'Project', color: 'yellow', links: [{ url: 'https://github.com/x', name: 'Repo' }] },
+    { name: 'Tab group', links: [{ url: 'https://www.notion.so/', name: 'Notion' }] },
+  ]);
+});
+
+test('shortTitle keeps the first part of a page title', async () => {
+  const { shortTitle } = await import('./lib.js');
+  assert.equal(shortTitle('GitHub · Change is constant. GitHub keeps you ahead. · GitHub'), 'GitHub');
+  assert.equal(shortTitle('Agentic Infrastructure - Vercel'), 'Agentic Infrastructure');
+  assert.equal(shortTitle('Pull requests | GitLab'), 'Pull requests');
+  assert.equal(shortTitle('Wi-Fi settings'), 'Wi-Fi settings'); // a hyphen inside a word stays
+  assert.equal(shortTitle(''), '');
+  assert.equal(shortTitle(undefined), '');
+});

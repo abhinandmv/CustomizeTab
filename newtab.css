@@ -265,9 +265,9 @@ dialog [data-kind][hidden] { display: none; }
 .bookmarks[hidden] { display: none; }
 .bookmarks .note { margin: 0; line-height: 1.45; }
 #bmLoad { align-self: flex-start; }
-#bmList { max-height: 40vh; overflow: auto; }
-#bmList label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; font-size: 14px; cursor: pointer; padding: 4px 2px; }
-#bmList small { opacity: .6; }
+.picks { max-height: 40vh; overflow: auto; }
+.picks label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; font-size: 14px; cursor: pointer; padding: 4px 2px; }
+.picks small { opacity: .6; }
 .glink span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* "Dragged a folder?" tip above the search bar */
@@ -276,3 +276,15 @@ dialog [data-kind][hidden] { display: none; }
 #folderTip .icon-btn { width: 28px; height: 28px; font-size: 11px; flex: none; }
 #folderTip .btn { flex: none; }
 #folderDialog .note { opacity: .8; font-size: 13px; line-height: 1.5; margin: 0 0 14px; }
+
+/* tab group colours (the browser's own palette) */
+[data-color=grey] { --c: #9aa0a6; } [data-color=blue] { --c: #8ab4f8; } [data-color=red] { --c: #f28b82; }
+[data-color=yellow] { --c: #fdd663; } [data-color=green] { --c: #81c995; } [data-color=pink] { --c: #ff8bcb; }
+[data-color=purple] { --c: #c58af9; } [data-color=cyan] { --c: #78d9ec; } [data-color=orange] { --c: #fcad70; }
+.app.group[data-color] { box-shadow: inset 0 0 0 2px var(--c); }
+.pop-head[data-color] b { color: var(--c); }
+.picks .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--c, transparent); }
+.picks .dot:not([data-color]) { display: none; }
+.app.group[data-color].drop-into { box-shadow: 0 0 0 2px #8f9bff; }
+.app.group[data-color].drop-before { box-shadow: inset 0 0 0 2px var(--c), -6px 0 0 -2px #8f9bff; }
+.app.group[data-color].drop-after { box-shadow: inset 0 0 0 2px var(--c), 6px 0 0 -2px #8f9bff; }
