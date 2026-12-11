@@ -124,6 +124,13 @@ export function folderStartingWith(tree, url) {
 
 export const GROUP_COLORS = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'];
 
+/** Give a group one of the browser's tab-group colours, or none for anything else. */
+export function setGroupColor(group, color) {
+  if (GROUP_COLORS.includes(color)) group.color = color;
+  else delete group.color;
+  return group;
+}
+
 /** Open browser tab groups (chrome.tabGroups.query) and their tabs (chrome.tabs.query) → dock groups,
     keeping each group's name and colour. Skips browser pages and repeated links. */
 export function tabGroupsToGroups(groups, tabs) {

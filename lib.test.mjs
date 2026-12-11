@@ -167,3 +167,10 @@ test('tidyGroups removes or unwraps only the group a link left', async () => {
   assert.deepEqual(tidyGroups([one, made], one), [a, made]); // the other one-link group is left alone
   assert.deepEqual(tidyGroups([made], undefined), [made]);
 });
+
+test('setGroupColor keeps only the browser\'s tab-group colours', async () => {
+  const { setGroupColor } = await import('./lib.js');
+  assert.deepEqual(setGroupColor({ name: 'G', links: [] }, 'pink'), { name: 'G', links: [], color: 'pink' });
+  assert.deepEqual(setGroupColor({ name: 'G', links: [], color: 'blue' }, ''), { name: 'G', links: [] });
+  assert.deepEqual(setGroupColor({ name: 'G', links: [], color: 'blue' }, 'red; x: y'), { name: 'G', links: [] });
+});

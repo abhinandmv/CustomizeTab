@@ -133,6 +133,25 @@
     </form>
   </dialog>
 
+  <dialog id="groupDialog">
+    <form id="groupForm">
+      <h2 id="groupTitle">Edit group</h2>
+      <div data-part="edit">
+        <label>Group name <input id="groupName" type="text" maxlength="40"></label>
+        <div class="colorpick"><span>Colour</span><div id="groupColor"></div></div>
+      </div>
+      <div data-part="links" class="linkrows">
+        <span>Links</span>
+        <ol id="groupLinkRows" class="rows"></ol>
+        <button type="button" id="groupLinkRow" class="btn small addrow">+ Add another link</button>
+      </div>
+      <p id="groupError" class="error" role="alert"></p>
+      <div class="row end">
+        <button type="button" id="groupCancel" class="btn">Cancel</button>
+        <button type="submit" id="groupSave" class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="addDialog">
     <form id="addForm">
       <h2 id="addTitle">Add an app</h2>
@@ -149,10 +168,11 @@
       <label data-kind="app">Link <input id="addUrl" type="text" placeholder="github.com" required></label>
       <label data-kind="app">Name <input id="addName" type="text" placeholder="Filled in from the link"></label>
       <label data-kind="group" hidden>Group name <input id="addGroupName" type="text" placeholder="e.g. Study"></label>
+      <div data-kind="group" class="colorpick" hidden><span>Colour</span><div id="addColor"></div></div>
       <div data-kind="group" class="linkrows" hidden>
         <span>Links</span>
-        <ol id="addLinkRows"></ol>
-        <button type="button" id="addLinkRow" class="btn small">+ Add another link</button>
+        <ol id="addLinkRows" class="rows"></ol>
+        <button type="button" id="addLinkRow" class="btn small addrow">+ Add another link</button>
       </div>
       <div data-kind="bookmarks" class="bookmarks" hidden>
         <p class="note">Turn folders from your bookmarks bar into groups. The browser asks once for bookmarks access; CustomizeTab only reads them and never changes them. Each group is a copy: later edits to the folder don't carry over.</p>

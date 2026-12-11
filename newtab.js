@@ -1,4 +1,4 @@
-import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, putInto, tidyGroups, bookmarkFolders, folderStartingWith, tabGroupsToGroups } from './lib.js';
+import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, putInto, tidyGroups, GROUP_COLORS, setGroupColor, bookmarkFolders, folderStartingWith, tabGroupsToGroups } from './lib.js';
 import { load, save, getPhoto, putPhoto, deletePhoto, dataUrlToBlob } from './store.js';
 import { cutout } from './cutout.js';
 
@@ -273,6 +273,28 @@ function glide(before, els) {
 }
 const tileOf = (app) => [...$('#dock').children].find((el) => el.app === app);
 
+/* ---------- group colours: the browser's 9 tab-group colours, or none ---------- */
+/** A row of colour swatches; `pick(color)` runs with the chosen name ('' for none). */
+function swatches(current, pick) {
+  const row = document.createElement('div');
+  row.className = 'swatches';
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', 'Group colour');
+  for (const c of ['', ...GROUP_COLORS]) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sw', title: c ? c[0].toUpperCase() + c.slice(1) : 'No colour' });
+    if (c) b.dataset.color = c;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String((current || '') === c));
+    b.addEventListener('click', () => {
+      row.querySelectorAll('.sw').forEach((s) => s.setAttribute('aria-checked', String(s === b)));
+      pick(c);
+    });
+    row.append(b);
+  }
+  return row;
+}
+function recolor(group, c) { setGroupColor(group, c); saveApps(); renderDock(); renderAppList(); }
+
 /* ---------- right-click menu on a tile ---------- */
 const menu = $('#tileMenu');
 function openMenu(app, tile, e, from = null) { // from: the group a link sits in
@@ -284,10 +306,19 @@ function openMenu(app, tile, e, from = null) { // from: the group a link sits in
     b.addEventListener('click', () => { closeMenu(); fn(); });
     return b;
   };
-  const head = Object.assign(document.createElement('div'), { className: 'mh', textContent: app.name });
+  // The name at the top can be edited in place: click it and type.
+  const head = Object.assign(document.createElement('input'), { className: 'mh', value: app.name, maxLength: 40, title: 'Click to rename' });
+  head.setAttribute('aria-label', app.links ? 'Group name' : 'App name');
+  head.addEventListener('change', () => {
+    app.name = head.value.trim() || (app.links ? 'Group' : appName(app.url));
+    saveApps(); renderDock(); renderAppList();
+  });
+  head.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); head.blur(); closeMenu(); } });
   const items = [head];
   if (app.links) {
-    items.push(item('Rename', () => openGroup(app, tileOf(app), true)),
+    items.push(item('＋ Add links', () => openGroupDialog(app, 'links')),
+      item('Edit', () => openGroupDialog(app, 'edit')),
+      Object.assign(document.createElement('hr')),
       item('Remove group', () => {
         if (!confirm(`Remove ${app.name} and its ${app.links.length} links from the dock?`)) return;
         apps.splice(apps.indexOf(app), 1); saveApps(); renderDock(); renderAppList();
@@ -349,9 +380,12 @@ document.addEventListener('keydown', (e) => {
 
 /* ---------- add an app ---------- */
 const dlg = $('#addDialog');
+let addColor = ''; // colour picked for a typed group
 function openAdd() {
   $('#addForm').reset();
-  $('#addLinkRows').replaceChildren(linkRow(), linkRow());
+  $('#addLinkRows').replaceChildren(linkRow($('#addLinkRows'), 0), linkRow($('#addLinkRows'), 1));
+  addColor = '';
+  $('#addColor').replaceChildren(swatches('', (c) => { addColor = c; }));
   $('#bmList').replaceChildren(); $('#tgList').replaceChildren();
   $('#bmLoad').hidden = $('#tgLoad').hidden = false;
   showKind();
@@ -375,12 +409,9 @@ $('#addForm').addEventListener('submit', (e) => {
     return;
   }
   if (kind === 'group') {
-    const lines = [...$('#addLinkRows').querySelectorAll('input')].map((i) => i.value.trim()).filter(Boolean);
-    const links = lines.map(normalizeUrl);
-    const bad = lines.find((l, i) => !links[i]);
-    if (bad) { $('#addError').textContent = `“${bad}” doesn’t look like a web address`; return; }
-    if (!links.length) { $('#addError').textContent = 'Add at least one link, one per line'; return; }
-    apps.push({ name: $('#addGroupName').value.trim() || 'Group', links: links.map((url) => ({ url, name: appName(url) })) });
+    const { links, error } = readLinks($('#addLinkRows'));
+    if (error) { $('#addError').textContent = error; return; }
+    apps.push(setGroupColor({ name: $('#addGroupName').value.trim() || 'Group', links }, addColor));
     saveApps(); renderDock(); renderAppList(); dlg.close();
     return;
   }
@@ -807,7 +838,14 @@ function openGroup(group, tile, rename = false, keep = false) { // keep: refresh
   popFor = tile;
   const head = document.createElement('div');
   head.className = 'pop-head';
-  head.innerHTML = '<input class="pop-name" aria-label="Group name" maxlength="40"><span></span>';
+  head.innerHTML = '<button type="button" class="pop-color" aria-label="Group colour" aria-expanded="false"></button><input class="pop-name" aria-label="Group name" maxlength="40"><span></span>';
+  const dot = head.querySelector('.pop-color');
+  dot.addEventListener('click', () => {
+    const open = head.nextElementSibling?.classList.contains('swatches');
+    if (open) { head.nextElementSibling.remove(); dot.setAttribute('aria-expanded', 'false'); return; }
+    head.after(swatches(group.color, (c) => { recolor(group, c); pop.querySelector('.pop-color')?.click(); })); // reopen after the redraw
+    dot.setAttribute('aria-expanded', 'true');
+  });
   if (group.color) head.dataset.color = group.color;
   const nameBox = head.querySelector('input');
   nameBox.value = group.name;
@@ -873,23 +911,61 @@ addEventListener('resize', () => popFor && placeGroup());
 
 /* ---------- one box per link in "Add a group" ---------- */
 const PLACEHOLDERS = ['notion.so', 'leetcode.com', 'coursera.org', 'wikipedia.org'];
-function linkRow() {
+function linkRow(list, n = list.children.length) { // n: its position, for the example text
   const li = document.createElement('li');
-  const n = $('#addLinkRows').children.length;
   const input = Object.assign(document.createElement('input'), { type: 'text', placeholder: PLACEHOLDERS[n % 4] });
   input.setAttribute('aria-label', `Link ${n + 1}`);
   input.addEventListener('keydown', (e) => { // Enter in the last box adds another box
-    if (e.key === 'Enter' && li === li.parentNode.lastChild && input.value.trim()) { e.preventDefault(); $('#addLinkRow').click(); }
+    if (e.key === 'Enter' && li === li.parentNode.lastChild && input.value.trim()) { e.preventDefault(); addRow(li.parentNode); }
   });
   const del = Object.assign(document.createElement('button'), { type: 'button', className: 'icon-btn', textContent: '✕', title: 'Remove this link' });
   del.addEventListener('click', () => { if (li.parentNode.children.length > 1) li.remove(); else input.value = ''; });
   li.append(input, del);
   return li;
 }
-$('#addLinkRow').addEventListener('click', () => {
-  const row = linkRow();
-  $('#addLinkRows').append(row);
-  row.firstChild.focus();
+function addRow(list) { const row = linkRow(list); list.append(row); row.firstChild.focus(); }
+$('#addLinkRow').addEventListener('click', () => addRow($('#addLinkRows')));
+$('#groupLinkRow').addEventListener('click', () => addRow($('#groupLinkRows')));
+/** The web addresses typed in a list of link boxes, or an error message. */
+function readLinks(list) {
+  const lines = [...list.querySelectorAll('input')].map((i) => i.value.trim()).filter(Boolean);
+  const urls = lines.map(normalizeUrl);
+  const bad = lines.find((l, i) => !urls[i]);
+  if (bad) return { error: `“${bad}” doesn’t look like a web address` };
+  if (!urls.length) return { error: 'Add at least one link' };
+  return { links: urls.map((url) => ({ url, name: appName(url) })) };
+}
+
+/* ---------- edit a group (name and colour) or add links to it ---------- */
+const groupDlg = $('#groupDialog');
+let editing = null, editColor = '';
+function openGroupDialog(group, part) { // part: 'edit' or 'links'
+  editing = group;
+  groupDlg.dataset.part = part;
+  $('#groupTitle').textContent = part === 'edit' ? 'Edit group' : `Add links to ${group.name}`;
+  $('#groupSave').textContent = part === 'edit' ? 'Save' : 'Add';
+  groupDlg.querySelectorAll('[data-part]').forEach((el) => { el.hidden = el.dataset.part !== part; });
+  $('#groupName').value = group.name;
+  editColor = group.color || '';
+  $('#groupColor').replaceChildren(swatches(editColor, (c) => { editColor = c; }));
+  $('#groupLinkRows').replaceChildren(linkRow($('#groupLinkRows'), 0), linkRow($('#groupLinkRows'), 1));
+  $('#groupError').textContent = '';
+  groupDlg.showModal();
+  (part === 'edit' ? $('#groupName') : $('#groupLinkRows input')).focus();
+  if (part === 'edit') $('#groupName').select();
+}
+$('#groupCancel').addEventListener('click', () => groupDlg.close());
+$('#groupForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (groupDlg.dataset.part === 'edit') {
+    editing.name = $('#groupName').value.trim() || 'Group';
+    setGroupColor(editing, editColor);
+  } else {
+    const { links, error } = readLinks($('#groupLinkRows'));
+    if (error) { $('#groupError').textContent = error; return; }
+    editing.links.push(...links);
+  }
+  saveApps(); renderDock(); renderAppList(); groupDlg.close();
 });
 
 /* ---------- drag and drop ----------

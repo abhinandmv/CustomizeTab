@@ -54,7 +54,8 @@ You open a new tab dozens of times a day, usually for a second on the way somewh
 - Link groups: one dock tile that opens a dropdown of saved links; make them by hand, or copy your open tab groups (with their colours) or bookmark folders
 - Drag and drop to reorder the dock, put apps into groups, or drop in a link from the address bar or a page
 - Folders like Discord's: drop one app on another to make a group; tiles glide into place as you move them
-- Right-click menu: move an app into a group, start a new group, take a link out of a group, rename or remove
+- Right-click menu: rename in place, move an app into a group, start a new group, add links, take a link out, or remove
+- Group colours: the same 9 colours as browser tab groups, picked when you make a group or any time later
 
 **Make it yours**
 - Clock size, weight, colour, height on screen, 12/24-hour time, seconds, date
@@ -147,7 +148,9 @@ Firefox and Safari aren't supported.
 | Open a link in a group | Click the group, then the link |
 | Reorder apps | Drag a tile to the left or right edge of another tile; a bar shows where it lands |
 | Make a group from two apps | Drag one app onto the middle of another, then type a name (or right-click an app → **New group**) |
-| Rename a group | Click its name at the top of its dropdown, or right-click it → **Rename** |
+| Rename an app or group | Right-click it and click its name at the top of the menu, or click a group's name at the top of its dropdown |
+| Change a group's colour | Right-click it → **Edit**, or click the colour dot next to its name in the dropdown |
+| Add several links to a group | Right-click it → **＋ Add links**, one box per link |
 | Take a link out of a group | Drag it from the dropdown onto the dock, or right-click it → **Take out of group**. A group left with one link turns back into an app. |
 | Add a link from anywhere | Drag it from the address bar, a bookmark or a page onto a group or the dock |
 | Turn bookmark folders into groups | **+** → **Group of links** → **Bookmarks** and tick the folders, or drag a folder from the bookmarks bar onto the dock or a group. The browser passes only a folder's first link, so CustomizeTab asks whether you meant the whole folder (this needs the optional bookmarks access). |
