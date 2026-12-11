@@ -258,7 +258,7 @@ $('#addCancel').addEventListener('click', () => dlg.close());
 $('#addFromSettings').addEventListener('click', openAdd);
 $('#addForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const kind = $('#addForm').kind.value;
+  const kind = addKind();
   if (kind in picks) {
     const list = $(kind === 'bookmarks' ? '#bmList' : '#tgList');
     const picked = [...list.querySelectorAll('input:checked')].map((c) => picks[kind][+c.value].group);
@@ -270,7 +270,7 @@ $('#addForm').addEventListener('submit', (e) => {
     saveApps(); renderDock(); renderAppList(); dlg.close();
     return;
   }
-  if ($('#addForm').kind.value === 'group') {
+  if (kind === 'group') {
     const lines = [...$('#addLinkRows').querySelectorAll('input')].map((i) => i.value.trim()).filter(Boolean);
     const links = lines.map(normalizeUrl);
     const bad = lines.find((l, i) => !links[i]);
@@ -622,7 +622,8 @@ if (session && (await session.get('openSettings')).openSettings) {
 
 /* ---------- groups: a dock tile that opens a dropdown of links ---------- */
 function showKind() {
-  const kind = $('#addForm').kind.value;
+  const kind = addKind();
+  $('#fillSeg').hidden = kind === 'app';
   $('#addTitle').textContent = { app: 'Add an app', group: 'Add a group', bookmarks: 'Add groups from bookmarks', tabgroups: 'Add groups from tab groups' }[kind];
   for (const el of $('#addDialog').querySelectorAll('[data-kind]')) el.hidden = el.dataset.kind !== kind;
   $('#addUrl').required = kind === 'app';
@@ -682,7 +683,9 @@ $('#tgLoad').addEventListener('click', async () => {
   showPicks('tabgroups', tabGroupsToGroups(groups, tabs).map((group) => ({ group })),
     'No open tab groups with web pages were found. Click a group in the bar so it opens, then try again.');
 });
-for (const r of document.querySelectorAll('#addForm [name=kind]')) r.addEventListener('change', showKind);
+/** app, group (typed links), tabgroups or bookmarks: "Group of links" has a switch for how to fill it. */
+const addKind = () => $('#addForm').kind.value === 'app' ? 'app' : $('#addForm').fill.value;
+for (const r of document.querySelectorAll('#addForm [name=kind], #addForm [name=fill]')) r.addEventListener('change', showKind);
 
 const pop = $('#groupPop');
 let popFor = null; // the dock tile whose dropdown is open

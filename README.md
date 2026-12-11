@@ -69,8 +69,8 @@ CustomizeTab is built so you don't have to trust it: it asks for almost nothing,
 |---|---|
 | `storage` | To save your settings, modes and apps in this browser. |
 | `favicon` | To show app icons from the browser's **own** icon cache, without contacting any website. |
-| `bookmarks` *(optional)* | Only if you use **+ → From bookmarks** or **Allow whole folders**. The browser asks you first, and CustomizeTab only **reads** your bookmark folders to copy them into groups; it never changes them. Not requested at install. You can take it back any time on the extension's details page. |
-| `tabGroups` and `tabs` *(optional)* | Only if you use **+ → From tab groups**. They let CustomizeTab read your **open** tab groups' names and colours and the addresses of the tabs inside them. The browser words `tabs` as "Read your browsing history" because it could see any open tab's address; CustomizeTab reads only tabs inside tab groups, only when you click, and keeps just the groups you tick. Not requested at install. |
+| `bookmarks` *(optional)* | Only if you use **+ → Group of links → Bookmarks** or **Allow whole folders**. The browser asks you first, and CustomizeTab only **reads** your bookmark folders to copy them into groups; it never changes them. Not requested at install. You can take it back any time on the extension's details page. |
+| `tabGroups` and `tabs` *(optional)* | Only if you use **+ → Group of links → Tab groups**. They let CustomizeTab read your **open** tab groups' names and colours and the addresses of the tabs inside them. The browser words `tabs` as "Read your browsing history" because it could see any open tab's address; CustomizeTab reads only tabs inside tab groups, only when you click, and keeps just the groups you tick. Not requested at install. |
 
 **It does not ask for** access to the websites you visit (`host_permissions`), history, cookies, downloads or location, and it only asks about bookmarks or tabs if you choose to import from them. It injects nothing into other pages (no content scripts) and loads no remote code.
 
@@ -140,12 +140,12 @@ Firefox and Safari aren't supported.
 | Switch day and night | The ☀︎/☾ button next to the settings gear |
 | Add an app | **+** in the dock, then paste a link |
 | Remove an app | Right-click it, or use the list in settings |
-| Make a group of links | **+** in the dock → **Group of links**, one box per link |
+| Make a group of links | **+** in the dock → **Group of links** → **Type links**, one box per link |
 | Open a link in a group | Click the group, then the link |
 | Reorder or group apps | Drag a tile along the dock, or onto the middle of a group |
 | Add a link from anywhere | Drag it from the address bar, a bookmark or a page onto a group or the dock |
-| Turn bookmark folders into groups | **+** → **From bookmarks** and tick the folders, or drag a folder from the bookmarks bar onto the dock or a group. The browser passes only a folder's first link, so CustomizeTab asks whether you meant the whole folder (this needs the optional bookmarks access). |
-| Turn tab groups into groups | Click the groups in the browser's bar so they open, then **+** → **From tab groups** and tick them. Closed saved groups can't be read by extensions. |
+| Turn bookmark folders into groups | **+** → **Group of links** → **Bookmarks** and tick the folders, or drag a folder from the bookmarks bar onto the dock or a group. The browser passes only a folder's first link, so CustomizeTab asks whether you meant the whole folder (this needs the optional bookmarks access). |
+| Turn tab groups into groups | Click the groups in the browser's bar so they open, then **+** → **Group of links** → **Tab groups** and tick them. Closed saved groups can't be read by extensions. |
 | Rename or reorder apps | Settings → Apps |
 
 ### Making a photo 3D

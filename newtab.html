@@ -139,8 +139,12 @@
       <div class="row seg kind" role="radiogroup" aria-label="What to add">
         <label><input type="radio" name="kind" value="app" checked> App</label>
         <label><input type="radio" name="kind" value="group"> Group of links</label>
-        <label><input type="radio" name="kind" value="bookmarks"> From bookmarks</label>
-        <label><input type="radio" name="kind" value="tabgroups"> From tab groups</label>
+      </div>
+      <div id="fillSeg" class="row seg fill" role="radiogroup" aria-label="Fill the group from" hidden>
+        <span>Fill it:</span>
+        <label><input type="radio" name="fill" value="group" checked> Type links</label>
+        <label><input type="radio" name="fill" value="tabgroups"> Tab groups</label>
+        <label><input type="radio" name="fill" value="bookmarks"> Bookmarks</label>
       </div>
       <label data-kind="app">Link <input id="addUrl" type="text" placeholder="github.com" required></label>
       <label data-kind="app">Name <input id="addName" type="text" placeholder="Filled in from the link"></label>
