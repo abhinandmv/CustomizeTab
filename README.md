@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/day.png" width="49%" alt="CustomizeTab by day: a large clock behind lilac hills under a golden-hour sky with the sun, a short search bar and a dock of apps">
+  <img src="docs/day.png" width="49%" alt="CustomizeTab by day: a large clock behind lilac hills under a golden-hour sky with the sun, a short search bar and a dock of apps with two coloured link groups">
   <img src="docs/night.png" width="49%" alt="CustomizeTab at night: the same hills under a starry violet sky with the moon">
 </p>
 
@@ -56,6 +56,10 @@ You open a new tab dozens of times a day, usually for a second on the way somewh
 - Folders like Discord's: drop one app on another to make a group; tiles glide into place as you move them
 - Right-click menu: rename in place, move an app into a group, start a new group, add links, take a link out, or remove
 - Group colours: the same 9 colours as browser tab groups, picked when you make a group or any time later
+
+<p align="center">
+  <img src="docs/groups.png" width="70%" alt="A link group opened from the dock: a blue Study group showing Notion, LeetCode, Coursera and Wikipedia above a dock with a blue and a purple group tile">
+</p>
 
 **Make it yours**
 - Clock size, weight, colour, height on screen, 12/24-hour time, seconds, date
