@@ -45,7 +45,7 @@ You open a new tab dozens of times a day, usually for a second on the way somewh
 **Modes**
 - **Chill** and **Work** (add as many as you like), each with its own wallpaper, clock style and apps
 - Switch with the pills in the top-left corner; the settings panel always shows which mode you're editing
-- **Same wallpaper & clock in all modes**: one switch keeps the scene, photo and every clock setting the same everywhere, while each mode keeps its own apps
+- **Same wallpaper in all modes** and **Same settings in all modes**: two separate switches, so modes can share the clock, date, search bar and dock settings but keep their own wallpaper (or the other way round); each mode always keeps its own apps
 
 **Search and apps**
 - A short search bar that widens while you type; start typing anywhere on the page

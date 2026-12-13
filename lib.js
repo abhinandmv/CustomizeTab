@@ -77,11 +77,14 @@ export function formatTime(d, h24, seconds) {
 }
 export const amPm = (d) => (d.getHours() < 12 ? 'AM' : 'PM');
 
-/** The settings "Same wallpaper & clock in all modes" keeps equal; apps, search and dock stay per mode. */
-export const LOOK_KEYS = ['scene', 'dim', 'blur', 'clock24', 'showAmPm', 'ampmSize', 'ampmPos', 'followSize', 'showSeconds', 'showDate', 'dateSize',
-  'clockSize', 'clockWeight', 'clockY', 'clockColor', 'clockFront'];
-export function copyLook(from, to) {
-  for (const k of LOOK_KEYS) if (k in from) to[k] = from[k];
+/** What each "Same … in all modes" switch keeps equal across modes. The apps themselves always stay per mode. */
+export const SYNC_KEYS = {
+  wallpaper: ['scene', 'dim', 'blur'],
+  settings: ['clock24', 'showSeconds', 'clockFront', 'clockSize', 'clockWeight', 'clockY', 'clockColor', 'followSize',
+    'showAmPm', 'ampmSize', 'ampmPos', 'showDate', 'dateSize', 'showSearch', 'showDock', 'appSize'],
+};
+export function copyKeys(from, to, keys) {
+  for (const k of keys) if (k in from) to[k] = from[k];
   return to;
 }
 

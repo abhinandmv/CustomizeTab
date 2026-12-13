@@ -69,11 +69,15 @@ test('amPm', async () => {
   assert.equal(amPm(new Date(2026, 0, 1, 12, 0)), 'PM');
 });
 
-test('copyLook copies wallpaper and clock, not search or dock', async () => {
-  const { copyLook } = await import('./lib.js');
-  const to = { scene: 'hills', clockSize: 26, engine: 'bing', showDock: true, appSize: 52 };
-  copyLook({ scene: 'photo', clockSize: 30, showAmPm: true, engine: 'google', showDock: false, appSize: 70 }, to);
-  assert.deepEqual(to, { scene: 'photo', clockSize: 30, showAmPm: true, engine: 'bing', showDock: true, appSize: 52 });
+test('copyKeys copies only the synced group', async () => {
+  const { copyKeys, SYNC_KEYS } = await import('./lib.js');
+  const from = { scene: 'photo', dim: 0.3, clockSize: 30, showAmPm: true, appSize: 70, engine: 'google' };
+  const wall = copyKeys(from, { scene: 'hills', dim: 0, clockSize: 26, appSize: 52 }, SYNC_KEYS.wallpaper);
+  assert.deepEqual(wall, { scene: 'photo', dim: 0.3, clockSize: 26, appSize: 52 });
+  const set = copyKeys(from, { scene: 'hills', dim: 0, clockSize: 26, appSize: 52 }, SYNC_KEYS.settings);
+  assert.deepEqual(set, { scene: 'hills', dim: 0, clockSize: 30, showAmPm: true, appSize: 70 });
+  // No key in both groups, so the two switches never fight.
+  assert.equal(SYNC_KEYS.wallpaper.filter((k) => SYNC_KEYS.settings.includes(k)).length, 0);
 });
 
 test('moveItem drops an item into the gap it was dragged to', async () => {

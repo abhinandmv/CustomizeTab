@@ -1,4 +1,4 @@
-import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, amPm, copyLook, migrate, nightNow, nextSwitch, moveItem, putInto, tidyGroups, GROUP_COLORS, setGroupColor, bookmarkFolders, folderStartingWith, tabGroupsToGroups } from './lib.js';
+import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, amPm, copyKeys, SYNC_KEYS, migrate, nightNow, nextSwitch, moveItem, putInto, tidyGroups, GROUP_COLORS, setGroupColor, bookmarkFolders, folderStartingWith, tabGroupsToGroups } from './lib.js';
 import { load, save, getPhoto, putPhoto, deletePhoto, dataUrlToBlob } from './store.js';
 import { cutout } from './cutout.js';
 
@@ -125,11 +125,13 @@ await useMode(await load('activeMode', ''));
 let dn = { night: false, auto: false, until: 0, ...(await load('dayNight', {})) };
 let shownNight = false;
 
-// "Same wallpaper & clock in all modes": every save copies this mode's look to the others.
-let syncLook = await load('syncLook', false);
-const photoIds = () => (syncLook ? modes.map((m) => m.id) : [mode.id]);
+// "Same wallpaper / settings in all modes": every save copies the synced groups to the other modes.
+// 1.2.x had one switch for both ('syncLook'); it turns on both.
+const oldSync = await load('syncLook', false);
+const sync = { wallpaper: oldSync, settings: oldSync, ...(await load('sync', {})) };
+const photoIds = () => (sync.wallpaper ? modes.map((m) => m.id) : [mode.id]);
 const saveSettings = () => {
-  if (syncLook) for (const m of modes) copyLook(s, m.settings);
+  for (const [group, keys] of Object.entries(SYNC_KEYS)) if (sync[group]) for (const m of modes) copyKeys(s, m.settings, keys);
   return save('modes', modes);
 };
 /** Every link, with groups opened up: search and Enter reach links inside groups too. */
@@ -492,7 +494,8 @@ function fillForm() {
   prefs.elements.clockY.value = flipY(s.clockY);
   prefs.elements.showAmPm.disabled = s.clock24;
   for (const n of ['ampmSize', 'ampmPos']) prefs.elements[n].disabled = s.clock24 || !s.showAmPm;
-  $('#syncLook').checked = syncLook;
+  $('#syncWallpaper').checked = sync.wallpaper;
+  $('#syncSettings').checked = sync.settings;
 }
 
 prefs.addEventListener('input', (e) => {
@@ -510,26 +513,28 @@ prefs.addEventListener('input', (e) => {
   render();
   if (el.name === 'clock24' || el.name === 'showAmPm') fillForm();
 });
-$('#syncLook').addEventListener('change', async (e) => {
-  if (e.target.checked && modes.length > 1 &&
-      !confirm(`Give every mode the wallpaper and clock of ${mode.name}? Their own photos are replaced.`)) {
-    e.target.checked = false;
-    return;
-  }
-  syncLook = e.target.checked;
-  await save('syncLook', syncLook);
-  if (!syncLook) return;
-  for (const m of modes) {
-    if (m === mode) continue;
-    if (photo) await putPhoto(m.id, stored(photo));
-    else await deletePhoto(m.id).catch(() => {});
-  }
-  saveSettings();
-});
+for (const [group, id, what] of [['wallpaper', '#syncWallpaper', 'wallpaper (their own photos are replaced)'], ['settings', '#syncSettings', 'clock, date, search bar and dock settings']]) {
+  $(id).addEventListener('change', async (e) => {
+    if (e.target.checked && modes.length > 1 && !confirm(`Give every mode the ${what} of ${mode.name}?`)) {
+      e.target.checked = false;
+      return;
+    }
+    sync[group] = e.target.checked;
+    await save('sync', sync);
+    if (!sync[group]) return;
+    if (group === 'wallpaper') for (const m of modes) {
+      if (m === mode) continue;
+      if (photo) await putPhoto(m.id, stored(photo));
+      else await deletePhoto(m.id).catch(() => {});
+    }
+    saveSettings();
+  });
+}
 $('#clockColor').addEventListener('input', (e) => { s.clockColor = e.target.value; saveSettings(); render(); });
 $('#autoColor').addEventListener('click', () => { s.clockColor = ''; saveSettings(); render(); fillForm(); });
 $('#reset').addEventListener('click', () => {
-  if (!confirm(`Reset the look of ${syncLook ? 'all modes' : mode.name}? Apps and photos are kept.`)) return;
+  const where = sync.wallpaper || sync.settings ? `${mode.name} (and the synced parts of every mode)` : mode.name;
+  if (!confirm(`Reset the look of ${where}? Apps and photos are kept.`)) return;
   s = mode.settings = { ...DEFAULTS, engine: s.engine };
   saveSettings(); render(); fillForm();
 });
