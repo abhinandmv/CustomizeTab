@@ -19,8 +19,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/day.png" width="49%" alt="CustomizeTab by day: a large clock behind lilac hills under a golden-hour sky with the sun, a short search bar and a dock of apps with two coloured link groups">
-  <img src="docs/night.png" width="49%" alt="CustomizeTab at night: the same hills under a starry violet sky with the moon">
+  <img src="docs/day.png" width="49%" alt="CustomizeTab by day: a large clock with a small PM beside it, behind lilac hills under a golden-hour sky with the sun, a short search bar and a dock of apps with two coloured link groups">
+  <img src="docs/night.png" width="49%" alt="CustomizeTab at night: the same clock and hills under a starry violet sky with the moon">
 </p>
 
 ---
