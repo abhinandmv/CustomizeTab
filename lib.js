@@ -75,6 +75,15 @@ export function formatTime(d, h24, seconds) {
   const h = h24 ? pad(d.getHours()) : String(d.getHours() % 12 || 12);
   return `${h}:${pad(d.getMinutes())}${seconds ? ':' + pad(d.getSeconds()) : ''}`;
 }
+export const amPm = (d) => (d.getHours() < 12 ? 'AM' : 'PM');
+
+/** The settings "Same wallpaper & clock in all modes" keeps equal; apps, search and dock stay per mode. */
+export const LOOK_KEYS = ['scene', 'dim', 'blur', 'clock24', 'showAmPm', 'ampmSize', 'ampmSync', 'ampmPos', 'showSeconds', 'showDate',
+  'clockSize', 'clockWeight', 'clockY', 'clockColor', 'clockFront'];
+export function copyLook(from, to) {
+  for (const k of LOOK_KEYS) if (k in from) to[k] = from[k];
+  return to;
+}
 
 /** Move list[from] to the gap before list[slot] (slot counts gaps in the list as it is now: 0…length). */
 export function moveItem(list, from, slot) {

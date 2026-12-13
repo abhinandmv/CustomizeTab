@@ -1,4 +1,4 @@
-import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, migrate, nightNow, nextSwitch, moveItem, putInto, tidyGroups, GROUP_COLORS, setGroupColor, bookmarkFolders, folderStartingWith, tabGroupsToGroups } from './lib.js';
+import { ENGINES, normalizeUrl, appName, matchApp, target, formatTime, amPm, copyLook, migrate, nightNow, nextSwitch, moveItem, putInto, tidyGroups, GROUP_COLORS, setGroupColor, bookmarkFolders, folderStartingWith, tabGroupsToGroups } from './lib.js';
 import { load, save, getPhoto, putPhoto, deletePhoto, dataUrlToBlob } from './store.js';
 import { cutout } from './cutout.js';
 
@@ -43,9 +43,12 @@ const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 $('#stars').innerHTML = Array.from({ length: 140 }, () =>
   `<circle cx="${(rnd() * 1440).toFixed(0)}" cy="${(rnd() * 560).toFixed(0)}" r="${(0.6 + rnd() * 1.4).toFixed(1)}" opacity="${(0.35 + rnd() * 0.65).toFixed(2)}"/>`).join('');
 
+// clockY is the distance from the top (15–70); the slider shows 85 − clockY so dragging right raises the clock.
+const flipY = (v) => 85 - v;
+const AMPM_SHARE = 7 / 26; // AM/PM size per clock size when it follows (the default look)
 const DEFAULTS = {
   scene: 'hills', dim: 0, blur: 0,
-  clock24: false, showSeconds: false, showDate: true,
+  clock24: false, showAmPm: false, ampmSize: 7, ampmSync: true, ampmPos: 'top', showSeconds: false, showDate: true,
   clockSize: 26, clockWeight: 200, clockY: 50, clockColor: '', clockFront: false,
   showSearch: true, engine: 'google', showDock: true, appSize: 52,
 };
@@ -113,7 +116,13 @@ await useMode(await load('activeMode', ''));
 let dn = { night: false, auto: false, until: 0, ...(await load('dayNight', {})) };
 let shownNight = false;
 
-const saveSettings = () => save('modes', modes);
+// "Same wallpaper & clock in all modes": every save copies this mode's look to the others.
+let syncLook = await load('syncLook', false);
+const photoIds = () => (syncLook ? modes.map((m) => m.id) : [mode.id]);
+const saveSettings = () => {
+  if (syncLook) for (const m of modes) copyLook(s, m.settings);
+  return save('modes', modes);
+};
 /** Every link, with groups opened up: search and Enter reach links inside groups too. */
 const allLinks = () => apps.flatMap((a) => a.links || [a]);
 const saveApps = saveSettings;
@@ -150,6 +159,8 @@ function render() {
   }
   css.setProperty('--ink', s.clockColor || (look ? look.ink : photo.light ? '#1d1d1f' : '#fff'));
   css.setProperty('--clock-size', s.clockSize + 'vw');
+  css.setProperty('--ampm-size', s.ampmSize + 'vw');
+  css.setProperty('--ampm-lift', { top: 0.7, middle: 0.35, bottom: 0 }[s.ampmPos] ?? 0.7); // share of the height difference
   css.setProperty('--clock-weight', s.clockWeight);
   css.setProperty('--clock-y', s.clockY + '%');
   css.setProperty('--dim', s.dim);
@@ -168,6 +179,12 @@ function tick() {
   const d = new Date();
   if (nightNow(dn, d) !== shownNight) return render(); // 6am/6pm passed with "by the clock" on
   $('#clock').textContent = formatTime(d, s.clock24, s.showSeconds);
+  if (s.showAmPm && !s.clock24) {
+    const m = document.createElement('span');
+    m.className = 'ampm';
+    m.textContent = amPm(d);
+    $('#clock').append(m);
+  }
   $('#date').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 setInterval(tick, 1000);
@@ -462,20 +479,45 @@ function fillForm() {
   $('#removePhoto').classList.toggle('hidden', !photo);
   $('#editCutout').classList.toggle('hidden', !photo);
   $('#clockColor').value = s.clockColor || '#ffffff';
+  prefs.elements.clockY.value = flipY(s.clockY);
+  prefs.elements.showAmPm.disabled = s.clock24;
+  for (const n of ['ampmSize', 'ampmSync', 'ampmPos']) prefs.elements[n].disabled = s.clock24 || !s.showAmPm;
+  $('#syncLook').checked = syncLook;
 }
 
 prefs.addEventListener('input', (e) => {
   const el = e.target;
   if (!(el.name in s)) return;
   s[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+  if (el.name === 'clockY') s.clockY = flipY(s.clockY);
+  // "AM/PM follows clock size": AM/PM is a fixed share of the clock. Moving its own slider turns that off.
+  if (el.name === 'ampmSize') s.ampmSync = prefs.elements.ampmSync.checked = false;
+  if (s.ampmSync) prefs.elements.ampmSize.value = s.ampmSize = Math.round(s.clockSize * AMPM_SHARE * 2) / 2;
   if (el.name === 'engine') for (const m of modes) m.settings.engine = el.value; // shared by all modes
   saveSettings();
   render();
+  if (el.name === 'clock24' || el.name === 'showAmPm') fillForm();
+});
+$('#syncLook').addEventListener('change', async (e) => {
+  if (e.target.checked && modes.length > 1 &&
+      !confirm(`Give every mode the wallpaper and clock of ${mode.name}? Their own photos are replaced.`)) {
+    e.target.checked = false;
+    return;
+  }
+  syncLook = e.target.checked;
+  await save('syncLook', syncLook);
+  if (!syncLook) return;
+  for (const m of modes) {
+    if (m === mode) continue;
+    if (photo) await putPhoto(m.id, stored(photo));
+    else await deletePhoto(m.id).catch(() => {});
+  }
+  saveSettings();
 });
 $('#clockColor').addEventListener('input', (e) => { s.clockColor = e.target.value; saveSettings(); render(); });
 $('#autoColor').addEventListener('click', () => { s.clockColor = ''; saveSettings(); render(); fillForm(); });
 $('#reset').addEventListener('click', () => {
-  if (!confirm(`Reset the look of ${mode.name}? Its apps and photo are kept.`)) return;
+  if (!confirm(`Reset the look of ${syncLook ? 'all modes' : mode.name}? Apps and photos are kept.`)) return;
   s = mode.settings = { ...DEFAULTS, engine: s.engine };
   saveSettings(); render(); fillForm();
 });
@@ -500,7 +542,8 @@ $('#upload').addEventListener('change', async (e) => {
     let lum = 0;
     for (let i = 0; i < px.length; i += 4) lum += 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
     const bg = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88));
-    await putPhoto(mode.id, { bg, mask: null, edits: null, light: lum / 256 / 255 > 0.6 });
+    const rec = { bg, mask: null, edits: null, light: lum / 256 / 255 > 0.6 };
+    for (const id of photoIds()) await putPhoto(id, rec);
     photo = await loadPhoto(mode.id);
     s.scene = 'photo';
     saveSettings(); render(); fillForm();
@@ -510,7 +553,7 @@ $('#upload').addEventListener('change', async (e) => {
   }
 });
 $('#removePhoto').addEventListener('click', async () => {
-  await deletePhoto(mode.id).catch(() => {});
+  for (const id of photoIds()) await deletePhoto(id).catch(() => {});
   photo = await loadPhoto(mode.id); // null, and frees the old image URLs
   if (s.scene === 'photo') s.scene = DEFAULTS.scene;
   saveSettings(); render(); fillForm();
@@ -574,7 +617,7 @@ async function finishCutout(flat) {
   if (flat) Object.assign(rec, { mask: null, edits: null });
   else Object.assign(rec, { mask: await toBlob(cut.mask), edits: await toBlob(cut.edits), tol: cut.tol, soft: cut.soft });
   closeCutout();
-  await putPhoto(mode.id, rec);
+  for (const id of photoIds()) await putPhoto(id, rec);
   photo = await loadPhoto(mode.id);
   render();
 }

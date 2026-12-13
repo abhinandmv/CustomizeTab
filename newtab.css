@@ -61,6 +61,8 @@ body.photo .hill { display: none; }
   line-height: .85; letter-spacing: -.03em; white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+/* Lifted by a share of the height difference: .7 lines the tops up, .35 centres, 0 sits on the baseline. */
+#clock .ampm { font-size: var(--ampm-size); letter-spacing: .02em; margin-left: .15em; vertical-align: calc((var(--clock-size) - var(--ampm-size)) * var(--ampm-lift)); }
 #date { font-size: clamp(14px, 1.5vw, 26px); font-weight: 500; letter-spacing: .03em; opacity: .85; margin-bottom: .5em; }
 /* The clock sits between the hill layers; "in front" lifts it above them (the controls stay on top). */
 body.clock-front #clockwrap { z-index: 1; }

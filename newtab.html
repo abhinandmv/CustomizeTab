@@ -59,6 +59,8 @@
       <h3>Modes</h3>
       <ul id="modelist" class="list"></ul>
       <button type="button" id="dupMode" class="btn">Duplicate this mode</button>
+      <label class="row">Same wallpaper &amp; clock in all modes <input type="checkbox" id="syncLook" aria-describedby="syncNote"></label>
+      <p id="syncNote" class="note">Changes to either show up in every mode. Apps stay separate.</p>
 
       <h3>Wallpaper</h3>
       <div id="scenes" class="scenes"></div>
@@ -74,6 +76,10 @@
 
       <h3>Clock</h3>
       <label class="row">24-hour time <input type="checkbox" name="clock24"></label>
+      <label class="row">Show AM/PM <input type="checkbox" name="showAmPm"></label>
+      <label class="row">AM/PM size <input type="range" name="ampmSize" min="2" max="20" step="0.5"></label>
+      <label class="row">AM/PM follows clock size <input type="checkbox" name="ampmSync"></label>
+      <label class="row">AM/PM position <select name="ampmPos"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label>
       <label class="row">Show seconds <input type="checkbox" name="showSeconds"></label>
       <label class="row">Show date <input type="checkbox" name="showDate"></label>
       <label class="row">Clock in front of the hills <input type="checkbox" name="clockFront"></label>

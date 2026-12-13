@@ -62,6 +62,20 @@ test('formatTime', () => {
   assert.equal(formatTime(new Date(2026, 0, 1, 15, 30), false, false), '3:30');
 });
 
+test('amPm', async () => {
+  const { amPm } = await import('./lib.js');
+  assert.equal(amPm(new Date(2026, 0, 1, 0, 5)), 'AM');
+  assert.equal(amPm(new Date(2026, 0, 1, 11, 59)), 'AM');
+  assert.equal(amPm(new Date(2026, 0, 1, 12, 0)), 'PM');
+});
+
+test('copyLook copies wallpaper and clock, not search or dock', async () => {
+  const { copyLook } = await import('./lib.js');
+  const to = { scene: 'hills', clockSize: 26, engine: 'bing', showDock: true, appSize: 52 };
+  copyLook({ scene: 'photo', clockSize: 30, showAmPm: true, engine: 'google', showDock: false, appSize: 70 }, to);
+  assert.deepEqual(to, { scene: 'photo', clockSize: 30, showAmPm: true, engine: 'bing', showDock: true, appSize: 52 });
+});
+
 test('moveItem drops an item into the gap it was dragged to', async () => {
   const { moveItem } = await import('./lib.js');
   assert.deepEqual(moveItem(['a', 'b', 'c', 'd'], 0, 3), ['b', 'c', 'a', 'd']); // forward: after c
