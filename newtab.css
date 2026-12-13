@@ -62,8 +62,9 @@ body.photo .hill { display: none; }
   font-variant-numeric: tabular-nums;
 }
 /* Lifted by a share of the height difference: .7 lines the tops up, .35 centres, 0 sits on the baseline. */
-#clock .ampm { font-size: var(--ampm-size); letter-spacing: .02em; margin-left: .15em; vertical-align: calc((var(--clock-size) - var(--ampm-size)) * var(--ampm-lift)); }
-#date { font-size: clamp(14px, 1.5vw, 26px); font-weight: 500; letter-spacing: .03em; opacity: .85; margin-bottom: .5em; }
+/* Zero width: AM/PM hangs to the right, so the time stays centred as if it weren't there. */
+#clock .ampm { display: inline-block; width: 0; text-indent: .15em; font-size: var(--ampm-size); letter-spacing: .02em; vertical-align: calc((var(--clock-size) - var(--ampm-size)) * var(--ampm-lift)); }
+#date { font-size: max(12px, var(--date-size, 1.5vw)); font-weight: 500; letter-spacing: .03em; opacity: .85; margin-bottom: .5em; }
 /* The clock sits between the hill layers; "in front" lifts it above them (the controls stay on top). */
 body.clock-front #clockwrap { z-index: 1; }
 

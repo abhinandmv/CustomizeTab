@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CustomizeTab",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A calm, customizable new tab: a big clock behind the hills, search, and a dock of your own apps.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"

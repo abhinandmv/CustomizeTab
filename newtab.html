@@ -76,12 +76,7 @@
 
       <h3>Clock</h3>
       <label class="row">24-hour time <input type="checkbox" name="clock24"></label>
-      <label class="row">Show AM/PM <input type="checkbox" name="showAmPm"></label>
-      <label class="row">AM/PM size <input type="range" name="ampmSize" min="2" max="20" step="0.5"></label>
-      <label class="row">AM/PM follows clock size <input type="checkbox" name="ampmSync"></label>
-      <label class="row">AM/PM position <select name="ampmPos"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label>
       <label class="row">Show seconds <input type="checkbox" name="showSeconds"></label>
-      <label class="row">Show date <input type="checkbox" name="showDate"></label>
       <label class="row">Clock in front of the hills <input type="checkbox" name="clockFront"></label>
       <label class="row">Size <input type="range" name="clockSize" min="8" max="36" step="1"></label>
       <label class="row">Weight <input type="range" name="clockWeight" min="100" max="800" step="100"></label>
@@ -89,6 +84,17 @@
       <div class="row">Colour
         <span><input type="color" id="clockColor" aria-label="Clock colour"> <button type="button" id="autoColor" class="btn">Auto</button></span>
       </div>
+      <label class="row">Follow size <input type="checkbox" name="followSize" aria-describedby="followNote"></label>
+      <p id="followNote" class="note">AM/PM and the date grow and shrink with the clock</p>
+
+      <h3>AM/PM</h3>
+      <label class="row">Show AM/PM <input type="checkbox" name="showAmPm"></label>
+      <label class="row">Size <input type="range" name="ampmSize" min="2" max="20" step="0.5" aria-label="AM/PM size"></label>
+      <label class="row">Position <select name="ampmPos" aria-label="AM/PM position"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label>
+
+      <h3>Date</h3>
+      <label class="row">Show date <input type="checkbox" name="showDate"></label>
+      <label class="row">Size <input type="range" name="dateSize" min="0.8" max="5" step="0.1" aria-label="Date size"></label>
 
       <h3>Search</h3>
       <label class="row">Show search bar <input type="checkbox" name="showSearch"></label>

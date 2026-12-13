@@ -45,10 +45,11 @@ $('#stars').innerHTML = Array.from({ length: 140 }, () =>
 
 // clockY is the distance from the top (15–70); the slider shows 85 − clockY so dragging right raises the clock.
 const flipY = (v) => 85 - v;
-const AMPM_SHARE = 7 / 26; // AM/PM size per clock size when it follows (the default look)
+// With "Follow size" on, AM/PM and the date are these shares of the clock size (the default look).
+const AMPM_SHARE = 7 / 26, DATE_SHARE = 1.5 / 26;
 const DEFAULTS = {
   scene: 'hills', dim: 0, blur: 0,
-  clock24: false, showAmPm: false, ampmSize: 7, ampmSync: true, ampmPos: 'top', showSeconds: false, showDate: true,
+  clock24: false, showAmPm: false, ampmSize: 7, ampmPos: 'top', followSize: true, showSeconds: false, showDate: true, dateSize: 1.5,
   clockSize: 26, clockWeight: 200, clockY: 50, clockColor: '', clockFront: false,
   showSearch: true, engine: 'google', showDock: true, appSize: 52,
 };
@@ -101,10 +102,18 @@ async function loadPhoto(id) {
 }
 const stored = ({ bgUrl, maskUrl, ...p }) => p;
 
+function followSize() {
+  if (!s.followSize) return;
+  s.ampmSize = Math.round(s.clockSize * AMPM_SHARE * 2) / 2;
+  s.dateSize = Math.round(s.clockSize * DATE_SHARE * 10) / 10;
+}
 let mode, s, apps, photo; // the active mode, its settings, its apps, its photo (see loadPhoto)
 async function useMode(id) {
   mode = modes.find((m) => m.id === id) || modes[0];
-  s = mode.settings = { ...DEFAULTS, ...mode.settings };
+  const old = mode.settings; // 1.2.0 called it "AM/PM follows clock size"
+  if ('ampmSync' in old) { old.followSize ??= old.ampmSync; delete old.ampmSync; }
+  s = mode.settings = { ...DEFAULTS, ...old };
+  followSize();
   if (s.scene !== 'photo' && !SCENES[s.scene]) s.scene = LEGACY[s.scene] || DEFAULTS.scene;
   apps = mode.apps;
   photo = await loadPhoto(mode.id);
@@ -160,6 +169,7 @@ function render() {
   css.setProperty('--ink', s.clockColor || (look ? look.ink : photo.light ? '#1d1d1f' : '#fff'));
   css.setProperty('--clock-size', s.clockSize + 'vw');
   css.setProperty('--ampm-size', s.ampmSize + 'vw');
+  css.setProperty('--date-size', s.dateSize + 'vw');
   css.setProperty('--ampm-lift', { top: 0.7, middle: 0.35, bottom: 0 }[s.ampmPos] ?? 0.7); // share of the height difference
   css.setProperty('--clock-weight', s.clockWeight);
   css.setProperty('--clock-y', s.clockY + '%');
@@ -481,7 +491,7 @@ function fillForm() {
   $('#clockColor').value = s.clockColor || '#ffffff';
   prefs.elements.clockY.value = flipY(s.clockY);
   prefs.elements.showAmPm.disabled = s.clock24;
-  for (const n of ['ampmSize', 'ampmSync', 'ampmPos']) prefs.elements[n].disabled = s.clock24 || !s.showAmPm;
+  for (const n of ['ampmSize', 'ampmPos']) prefs.elements[n].disabled = s.clock24 || !s.showAmPm;
   $('#syncLook').checked = syncLook;
 }
 
@@ -490,9 +500,11 @@ prefs.addEventListener('input', (e) => {
   if (!(el.name in s)) return;
   s[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
   if (el.name === 'clockY') s.clockY = flipY(s.clockY);
-  // "AM/PM follows clock size": AM/PM is a fixed share of the clock. Moving its own slider turns that off.
-  if (el.name === 'ampmSize') s.ampmSync = prefs.elements.ampmSync.checked = false;
-  if (s.ampmSync) prefs.elements.ampmSize.value = s.ampmSize = Math.round(s.clockSize * AMPM_SHARE * 2) / 2;
+  // "Follow size": AM/PM and the date keep their share of the clock. Moving either of their sliders turns it off.
+  if (el.name === 'ampmSize' || el.name === 'dateSize') s.followSize = prefs.elements.followSize.checked = false;
+  followSize();
+  prefs.elements.ampmSize.value = s.ampmSize;
+  prefs.elements.dateSize.value = s.dateSize;
   if (el.name === 'engine') for (const m of modes) m.settings.engine = el.value; // shared by all modes
   saveSettings();
   render();
