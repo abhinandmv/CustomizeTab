@@ -134,7 +134,9 @@ CustomizeTab isn't in an extension store, so you load it yourself. It takes abou
 5. **Open a new tab.** If the browser asks whether to keep the changed new tab page, choose **Keep it**.
 6. Optional: pin the icon from the puzzle-piece menu. Clicking it opens the settings panel.
 
-**Updating:** run `git pull` (or download the ZIP again over the old folder), then press **↻ reload** on the CustomizeTab card in the extensions page. Your settings, modes and photos are kept, because they live in the browser, not in the folder.
+**Updating:** run `git pull` (or download the ZIP again over the old folder), then press **↻ reload** on the CustomizeTab card in the extensions page. Your settings, modes and photos are kept, because they live in the browser, not in the folder. New tabs you already had open switch back to CustomizeTab on their own after the reload.
+
+**Removed another new-tab extension?** The browser may show its own new tab page in tabs that were already open. Reload those tabs once (or open a new one) and CustomizeTab is back.
 
 Firefox and Safari aren't supported.
 

@@ -808,6 +808,9 @@ render();
 // Animate only real switches, not the first paint.
 requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('ready')));
 
+// Tell background.js this tab shows our page, so it can bring it back after the extension reloads.
+globalThis.chrome?.runtime?.sendMessage?.('newtab-open')?.catch(() => {});
+
 // Opened from the toolbar icon (background.js): show the panel this once.
 const session = globalThis.chrome?.storage?.session;
 if (session && (await session.get('openSettings')).openSettings) {
