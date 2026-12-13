@@ -45,6 +45,7 @@ You open a new tab dozens of times a day, usually for a second on the way somewh
 **Modes**
 - **Chill** and **Work** (add as many as you like), each with its own wallpaper, clock style and apps
 - Switch with the pills in the top-left corner; the settings panel always shows which mode you're editing
+- **Same wallpaper & clock in all modes**: one switch keeps the scene, photo and every clock setting the same everywhere, while each mode keeps its own apps
 
 **Search and apps**
 - A short search bar that widens while you type; start typing anywhere on the page
@@ -62,7 +63,10 @@ You open a new tab dozens of times a day, usually for a second on the way somewh
 </p>
 
 **Make it yours**
-- Clock size, weight, colour, height on screen, 12/24-hour time, seconds, date
+- Clock size, weight, colour, height on screen, 12/24-hour time, seconds
+- AM/PM beside the time (the time stays centred), with its own size and position: top, middle or bottom
+- Date on or off, with its own size
+- **Follow size**: AM/PM and the date grow and shrink with the clock
 - Wallpaper dim and blur, show or hide the search bar and dock
 - The toolbar icon opens a new tab with the settings panel already open
 
